@@ -49,7 +49,12 @@ class _LoginPageState extends State<LoginPage> {
     final error = vm.error;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final size = MediaQuery.sizeOf(context);
+    final portrait = size.height > size.width;
+    final artworkHeight = (size.height * .28).clamp(120.0, 280.0).toDouble();
     return Scaffold(
+      resizeToAvoidBottomInset: false,
+      backgroundColor: colors.surface,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -58,21 +63,47 @@ class _LoginPageState extends State<LoginPage> {
             builder: (_, snapshot) {
               final uri = snapshot.data;
               if (uri == null) return const SizedBox.shrink();
-              return Image.network(
+              final image = Image.network(
                 uri.toString(),
-                fit: BoxFit.cover,
-                cacheWidth:
-                    (MediaQuery.sizeOf(context).width *
-                            MediaQuery.devicePixelRatioOf(context))
-                        .clamp(360, 1600)
-                        .round(),
+                fit: portrait ? BoxFit.contain : BoxFit.cover,
+                cacheWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
+                    .clamp(360, 1800)
+                    .round(),
                 excludeFromSemantics: true,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               );
+              if (!portrait) return image;
+              return Align(
+                alignment: Alignment.topCenter,
+                child: SafeArea(
+                  bottom: false,
+                  child: SizedBox(
+                    height: artworkHeight,
+                    width: double.infinity,
+                    child: image,
+                  ),
+                ),
+              );
             },
           ),
-          ColoredBox(color: colors.surface.withValues(alpha: 0.24)),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  colors.surface.withValues(alpha: portrait ? .12 : .32),
+                  colors.surface.withValues(alpha: portrait ? .24 : .48),
+                  colors.surface.withValues(alpha: portrait ? 1 : .36),
+                ],
+                stops: portrait ? const [0, .20, .34] : null,
+              ),
+            ),
+          ),
           SafeArea(
+            minimum: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
             child: Column(
               children: [
                 Align(
@@ -89,15 +120,19 @@ class _LoginPageState extends State<LoginPage> {
                 Expanded(
                   child: Center(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        portrait ? artworkHeight - 64 : 12,
+                        20,
+                        36,
+                      ),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 448),
                         child: Material(
-                          elevation: 4,
-                          borderRadius: BorderRadius.circular(16),
-                          color: colors.surfaceContainerHighest.withValues(
-                            alpha: 0.96,
-                          ),
+                          elevation: 3,
+                          shadowColor: colors.shadow.withValues(alpha: .24),
+                          borderRadius: BorderRadius.circular(24),
+                          color: colors.surfaceContainerHighest,
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Theme(
@@ -121,7 +156,7 @@ class _LoginPageState extends State<LoginPage> {
                                         }
                                         return Image.memory(
                                           bytes,
-                                          height: 104,
+                                          height: portrait ? 80 : 104,
                                           fit: BoxFit.contain,
                                           semanticLabel: 'Logo corporativo',
                                           errorBuilder: (_, _, _) =>

@@ -14,7 +14,7 @@ class CartViewModel extends ChangeNotifier {
 
   Future<bool> refresh() => _run(repository.fetch);
 
-  // The web checkout can close or replace the cart. Resolve it again via
+  // Checkout can close or replace the cart. Resolve it again via
   // x-session-id instead of mutating an old cart ID.
   void leaveForCheckout() {
     if (busy || error != null) return;
@@ -65,6 +65,10 @@ class CartViewModel extends ChangeNotifier {
       if (e == CartFailure.expired) {
         cart = null;
         expire();
+      } else if (e == CartFailure.forbidden) {
+        // Never replay a denied write. Resolve the cart again by session.
+        cart = null;
+        error = 'El servidor denegó el acceso al carrito (403). Actualiza el carrito para verificar tu sesión.';
       } else {
         error = e == CartFailure.rejected
             ? 'El servidor rechazó la operación. Verifica la cantidad y la disponibilidad.'

@@ -4,15 +4,24 @@ import 'package:material_ui/material_ui.dart';
 
 /// Each dialog owns a fresh challenge; its token is sent immediately and once.
 class TurnstileDialog extends StatefulWidget {
-  const TurnstileDialog({required this.siteKey, super.key});
+  const TurnstileDialog({
+    required this.siteKey,
+    this.action = 'login',
+    super.key,
+  });
 
   final String siteKey;
+  final String action;
 
-  static Future<String?> verify(BuildContext context, String siteKey) {
+  static Future<String?> verify(
+    BuildContext context,
+    String siteKey, {
+    String action = 'login',
+  }) {
     return showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => TurnstileDialog(siteKey: siteKey),
+      builder: (_) => TurnstileDialog(siteKey: siteKey, action: action),
     );
   }
 
@@ -45,13 +54,17 @@ class _TurnstileDialogState extends State<TurnstileDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Completa la verificación de Cloudflare para ingresar.'),
+            Text(
+              widget.action == 'login'
+                  ? 'Completa la verificación de Cloudflare para ingresar.'
+                  : 'Completa la verificación de Cloudflare para pagar.',
+            ),
             const SizedBox(height: 16),
             if (_error == null)
               CloudflareTurnstile(
                 key: ValueKey(_attempt),
                 siteKey: widget.siteKey,
-                action: 'login',
+                action: widget.action,
                 baseUrl: env.turnstileBaseUrl,
                 options: TurnstileOptions(
                   theme: TurnstileTheme.light,

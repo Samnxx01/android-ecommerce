@@ -3,7 +3,11 @@ class SessionUser {
   final String email;
 }
 
+enum SessionStatus { active, expired, unavailable }
+
 abstract interface class AuthRepository {
+  Future<SessionStatus> checkSession();
+  Future<void> clearSession();
   Future<String?> turnstileSiteKey();
   Future<SessionUser> login(
     String email,

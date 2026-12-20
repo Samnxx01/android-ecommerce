@@ -8,6 +8,13 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 class WebSession {
   WebSession(String baseUrl) : origin = Uri.parse(baseUrl).origin;
   final String origin;
+
+  // The deployed SPA uses same-origin /api and /socket.io. Only pair the
+  // production API with its web proxy, never arbitrary environments.
+  static const site = 'https://mabsbygabs.com';
+  String get cookieOrigin =>
+      origin == 'https://api-azure.mabsbygabs.com' ? site : origin;
+
   static const names = {
     'mabs_sess',
     'mabs_sess_1',
@@ -44,8 +51,10 @@ class WebSession {
 
   Future<void> _erase() async {
     final manager = CookieManager.instance();
-    for (final name in names) {
-      await manager.deleteCookie(url: WebUri(origin), name: name, path: '/');
+    for (final host in {origin, site}) {
+      for (final name in names) {
+        await manager.deleteCookie(url: WebUri(host), name: name, path: '/');
+      }
     }
   }
 
@@ -70,7 +79,7 @@ class WebSession {
     }
     for (final entry in values.entries) {
       final saved = await CookieManager.instance().setCookie(
-        url: WebUri(origin),
+        url: WebUri(cookieOrigin),
         name: entry.key,
         value: entry.value,
         path: '/',
@@ -82,7 +91,14 @@ class WebSession {
     }
   }
 
-  Future<String> prepare(String sessionId, bool authenticated) async {
+  Future<String> prepare(
+    String sessionId,
+    bool authenticated, {
+    bool refresh = false,
+  }) async {
+    // Only refresh after the native session has been validated. A new
+    // document will also receive a fresh sessionStorage bootstrap.
+    if (refresh && authenticated) _pending = null;
     final pending = _pending ??= _install(authenticated);
     try {
       await pending;
@@ -91,7 +107,10 @@ class WebSession {
       rethrow;
     }
     if (!identical(_pending, pending)) throw StateError('Sesión reemplazada');
-    return script(sessionId, authenticated ? _cookies['mabs_csrf'] : null);
+    return script(
+      sessionId,
+      authenticated && cookieOrigin == site ? _cookies['mabs_csrf'] : null,
+    );
   }
 
   static String script(String id, String? csrf) =>
@@ -108,12 +127,24 @@ class WebSession {
   localStorage.removeItem('token');
   const csrf = ${jsonEncode(csrf)};
   if(csrf) {
+    // The web logout endpoint clears cookies but may leave a valid JWT.
+    // Preserve the explicit action across the SPA's redirect.
+    if (typeof PerformanceObserver !== 'undefined') {
+      const observer = new PerformanceObserver(list => {
+        if (list.getEntries().some(e =>
+          e.name === location.origin + '/api/registro/logout' &&
+          (e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest')
+        )) sessionStorage.setItem('mabs_flutter_logout', id);
+      });
+      observer.observe({entryTypes: ['resource']});
+    }
     if(sessionStorage.getItem('mabs_flutter_session') !== id) {
       localStorage.setItem('mabs_sesion','1');
       sessionStorage.setItem('mabs_csrf_token',csrf);
       sessionStorage.setItem('mabs_flutter_session',id);
     }
   } else {
+    sessionStorage.removeItem('mabs_flutter_logout');
     sessionStorage.removeItem('mabs_flutter_session');
     localStorage.removeItem('mabs_sesion');
     sessionStorage.removeItem('mabs_csrf_token');

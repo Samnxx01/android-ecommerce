@@ -36,14 +36,33 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> logout() async {
+  Future<SessionStatus> checkSession() async {
+    final current = _user;
+    if (_busy || current == null) return SessionStatus.unavailable;
+    final status = await repository.checkSession();
+    if (_disposed || !identical(current, _user)) {
+      return SessionStatus.unavailable;
+    }
+    if (status == SessionStatus.expired) await _close(localOnly: true);
+    return status;
+  }
+
+  Future<void> acceptWebLogout() => _close(localOnly: true);
+
+  Future<void> logout() => _close(localOnly: false);
+
+  Future<void> _close({required bool localOnly}) async {
     if (_busy) return;
     _busy = true;
     _user = null;
     _error = null;
     notifyListeners();
     try {
-      await repository.logout();
+      if (localOnly) {
+        await repository.clearSession();
+      } else {
+        await repository.logout();
+      }
     } catch (_) {
       _error = 'Sesión local cerrada. No se pudo confirmar el cierre en el servidor.';
     } finally {

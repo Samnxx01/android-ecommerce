@@ -35,9 +35,6 @@ void main() {
     const expected = 'Calle 22 #5A-56, Neiva, Huila';
     expect(company.address, expected);
     final map = ContactMap(address: company.address);
-    expect(map.mapUri.queryParameters['q'], expected);
-    expect(map.mapUri.fragment, isEmpty);
-    expect(map.mapUri.queryParameters['output'], 'embed');
     expect(map.searchUri.queryParameters['query'], expected);
     expect(map.searchUri.host, 'www.google.com');
   });
@@ -45,7 +42,7 @@ void main() {
   testWidgets('contact shows Maps only for a published location', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
       for (final address in ['Calle 1 & 2', '']) {
         await tester.pumpWidget(

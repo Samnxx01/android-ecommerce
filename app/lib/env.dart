@@ -2,7 +2,10 @@
 const newRelicAndroidToken = String.fromEnvironment('NEW_RELIC_ANDROID_TOKEN');
 const newRelicIosToken = String.fromEnvironment('NEW_RELIC_IOS_TOKEN');
 
-const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+const apiBaseUrl = String.fromEnvironment(
+  'API_BASE_URL_FLUTTER',
+  defaultValue: String.fromEnvironment('API_BASE_URL'),
+);
 
 const turnstileBaseUrl = String.fromEnvironment(
   'TURNSTILE_BASE_URL',

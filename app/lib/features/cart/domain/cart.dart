@@ -36,7 +36,12 @@ class Shade {
   final String name, value;
 }
 
-enum CartFailure implements Exception { expired, rejected, unavailable }
+enum CartFailure implements Exception {
+  expired,
+  forbidden,
+  rejected,
+  unavailable,
+}
 
 abstract interface class CartRepository {
   Future<Cart> fetch();

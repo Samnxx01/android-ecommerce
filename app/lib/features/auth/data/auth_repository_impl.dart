@@ -13,6 +13,10 @@ class AuthRepositoryImpl implements AuthRepository {
   const AuthRepositoryImpl(this.remote);
   final AuthRemote remote;
   @override
+  Future<SessionStatus> checkSession() => remote.checkSession();
+  @override
+  Future<void> clearSession() => remote.clearSession();
+  @override
   Future<String?> turnstileSiteKey() => remote.turnstileSiteKey();
   @override
   Future<void> logout() => remote.logout();

@@ -12,14 +12,13 @@ class AccessPage extends StatefulWidget {
     required this.items,
     required this.open,
     required this.back,
-    required this.web,
     required this.dashboard,
     this.onUsers,
   });
   final String title;
   final List<MenuItemRoute> items;
   final ValueChanged<Uri> open;
-  final VoidCallback back, web;
+  final VoidCallback back;
   final bool dashboard;
   final VoidCallback? onUsers;
   @override
@@ -47,11 +46,6 @@ class _AccessPageState extends State<AccessPage> {
         title: Text(widget.title),
         leading: BackButton(onPressed: widget.back),
         actions: [
-          IconButton(
-            tooltip: 'Ver versión web',
-            onPressed: widget.web,
-            icon: const Icon(Icons.language),
-          ),
           IconButton(
             tooltip: 'Actualizar accesos',
             onPressed: context.read<MenuViewModel>().refresh,

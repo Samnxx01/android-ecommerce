@@ -40,7 +40,7 @@ class AdminViewModel extends ChangeNotifier {
       failure = error is AdminFailure ? error : AdminFailure.unavailable;
       if (failure == AdminFailure.expired) {
         expire();
-        return;
+        if (version != _version) return;
       }
     }
     notifyListeners();

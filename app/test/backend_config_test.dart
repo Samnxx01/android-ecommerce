@@ -8,6 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  test('Flutter backend takes precedence over the legacy variable', () {
+    const configured = bool.hasEnvironment('API_BASE_URL_FLUTTER');
+    const flutter = String.fromEnvironment('API_BASE_URL_FLUTTER');
+    const legacy = String.fromEnvironment('API_BASE_URL');
+    expect(env.apiBaseUrl, configured ? flutter : legacy);
+  });
+
   test('backend is a single HTTPS origin', () {
     expect(
       backendOrigin(' https://stage.example.org:8443/ '),
@@ -51,7 +58,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const MyApp(apiBaseUrl: ''));
     expect(find.byType(PublicHome), findsNothing);
-    expect(find.textContaining('API_BASE_URL'), findsOneWidget);
+    expect(find.textContaining('API_BASE_URL_FLUTTER'), findsOneWidget);
   });
 
   testWidgets('Dio and the session use the configured origin', (tester) async {

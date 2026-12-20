@@ -136,6 +136,24 @@ void main() {
     );
   });
 
+  test(
+    '403 clears the stale cart without logging out or replaying a write',
+    () async {
+      await vm.refresh();
+      status = 403;
+      expect(await vm.add('product', 1, null), isFalse);
+      expect(vm.error, contains('403'));
+      expect(vm.error, isNot(contains('cantidad')));
+      expect(vm.cart, isNull);
+      expect(expired, isFalse);
+      expect(requests.length, 2);
+      status = 200;
+      expect(await vm.refresh(), isTrue);
+      expect(requests.last.path, '/api/carrito');
+      expect(requests.last.headers['x-session-id'], remote.sessionId);
+    },
+  );
+
   test('expired session discards cart', () async {
     await vm.refresh();
     status = 401;
@@ -182,7 +200,7 @@ void main() {
     await tester.tap(find.byTooltip('Aumentar cantidad'));
     await tester.pumpAndSettle();
     expect(find.text('2'), findsOneWidget);
-    await tester.tap(find.text('Continuar en la web'));
+    await tester.tap(find.text('Finalizar compra'));
     expect(checkout, isTrue);
   });
   testWidgets('choice required for multiple shades', (tester) async {

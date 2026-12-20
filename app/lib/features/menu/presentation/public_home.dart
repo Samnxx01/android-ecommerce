@@ -1,14 +1,10 @@
-import 'dart:collection';
-
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/network/web_session.dart';
-import '../../auth/presentation/auth_view_model.dart';
 import '../../cart/presentation/cart_page.dart';
+import '../../cart/presentation/checkout_page.dart';
 import '../../cart/presentation/cart_view_model.dart';
 
 import 'package:provider/provider.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../domain/menu.dart';
 import 'menu_view_model.dart';
@@ -32,42 +28,34 @@ class PublicHome extends StatefulWidget {
 
 class _PublicHomeState extends State<PublicHome> {
   late Uri? selected = widget.initialUri;
-  Uri? location;
   bool inCart = false;
-  Future<String>? prepared;
+  bool checkout = false;
+
+  static Uri normalize(Uri uri) {
+    final path = uri.path.toLowerCase().replaceFirst(RegExp(r'/$'), '');
+    return uri.replace(
+      path: switch (path) {
+        '/tienda' || '/public/render/tienda' => '/public/render/productos',
+        _ => path,
+      },
+    );
+  }
+
+  static bool isCart(Uri uri) => const {
+    '/public/render/carrito',
+    '/public/render/finalizar-compra',
+    '/carrito',
+  }.contains(uri.path);
+
   @override
   void initState() {
     super.initState();
-    if (widget.openCart) {
+    if (selected != null) selected = normalize(selected!);
+    if (widget.openCart || (selected != null && isCart(selected!))) {
       inCart = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) context.read<CartViewModel>().refresh();
       });
-    }
-  }
-
-  Future<void> checkWebSession(
-    InAppWebViewController controller,
-    WebUri? url,
-  ) async {
-    if (!mounted ||
-        widget.onModules == null ||
-        url?.scheme != 'https' ||
-        url?.host != 'mabsbygabs.com') {
-      return;
-    }
-    final session = context.read<CartViewModel>().sessionId;
-    try {
-      final signedOut = await controller.evaluateJavascript(
-        source: "location.origin === 'https://mabsbygabs.com' && localStorage.getItem('mabs_sesion') !== '1' ? sessionStorage.getItem('mabs_flutter_session') : null",
-      );
-      if (mounted &&
-          signedOut == session &&
-          context.read<CartViewModel>().sessionId == session) {
-        await context.read<AuthViewModel>().logout();
-      }
-    } catch (_) {
-      // Navigation may have disposed the old document during evaluation.
     }
   }
 
@@ -77,19 +65,31 @@ class _PublicHomeState extends State<PublicHome> {
   }
 
   void closeCart() {
-    if (widget.openCart && selected == widget.initialUri) {
+    if (widget.onModules != null &&
+        (widget.openCart || (selected != null && isCart(selected!)))) {
       widget.onModules?.call();
     } else {
-      setState(() => inCart = false);
+      setState(() {
+        inCart = false;
+        if (selected != null && isCart(selected!)) selected = null;
+      });
     }
   }
 
-  void select(Uri uri) {
+  void select(Uri target) {
+    final uri = normalize(target);
+    if (isCart(uri)) {
+      showCart();
+      return;
+    }
+    if (uri.path == '/public/render/login') {
+      (widget.onLogin ?? widget.onModules)?.call();
+      return;
+    }
     setState(() {
       revision++;
       inCart = false;
       selected = uri;
-      location = uri;
     });
   }
 
@@ -113,8 +113,7 @@ class _PublicHomeState extends State<PublicHome> {
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 selected:
-                    item.uri?.path ==
-                    ((location ?? selected)?.path ?? '/public/render/home'),
+                    item.uri?.path == (selected?.path ?? '/public/render/home'),
                 selectedTileColor: Theme.of(ctx).colorScheme.primaryContainer,
                 selectedColor: Theme.of(ctx).colorScheme.onPrimaryContainer,
                 title: Text(item.name),
@@ -132,9 +131,26 @@ class _PublicHomeState extends State<PublicHome> {
   Widget build(BuildContext context) {
     final vm = context.watch<MenuViewModel>();
     final cart = context.watch<CartViewModel>();
-    final items = vm.items ?? const <MenuItemRoute>[];
+    final items = <MenuItemRoute>[
+      for (final item in vm.items ?? const <MenuItemRoute>[])
+        if (item.uri case final uri?)
+          if (StorePage.supports(normalize(uri)) || isCart(normalize(uri)))
+            MenuItemRoute(item.name, normalize(uri), const []),
+    ];
     final home = Uri.https('mabsbygabs.com', '/public/render/home');
     final uri = selected ?? home;
+    if (checkout && cart.cart != null) {
+      return CheckoutPage(
+        cart: cart.cart!,
+        back: (refresh) {
+          setState(() => checkout = false);
+          if (refresh) {
+            cart.leaveForCheckout();
+            cart.refresh();
+          }
+        },
+      );
+    }
     if (inCart) {
       return PopScope(
         canPop: false,
@@ -145,15 +161,7 @@ class _PublicHomeState extends State<PublicHome> {
           body: SafeArea(
             child: CartPage(
               back: closeCart,
-              checkout: () {
-                cart.leaveForCheckout();
-                select(
-                  Uri.https(
-                    'mabsbygabs.com',
-                    '/public/render/finalizar-compra',
-                  ),
-                );
-              },
+              checkout: () => setState(() => checkout = true),
             ),
           ),
         ),
@@ -172,65 +180,12 @@ class _PublicHomeState extends State<PublicHome> {
                     .toList(),
                 select: select,
               )
-            : FutureBuilder<String>(
-                future: prepared ??= context.read<WebSession>().prepare(
-                  cart.sessionId,
-                  widget.onModules != null,
+            : Center(
+                child: TextButton.icon(
+                  onPressed: () => select(home),
+                  icon: const Icon(Icons.home_outlined),
+                  label: const Text('Vista no disponible. Volver al inicio'),
                 ),
-                builder: (context, result) {
-                  if (result.hasError) {
-                    return Center(
-                      child: TextButton.icon(
-                        onPressed: () => setState(() => prepared = null),
-                        icon: const Icon(Icons.refresh),
-                        label: const Text(
-                          'No se pudo preparar la sesión web. Reintentar',
-                        ),
-                      ),
-                    );
-                  }
-                  if (!result.hasData) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return InAppWebView(
-                    key: ValueKey((uri, revision)),
-                    initialUserScripts: UnmodifiableListView<UserScript>([
-                      UserScript(
-                        source: result.data!,
-                        injectionTime:
-                            UserScriptInjectionTime.AT_DOCUMENT_START,
-                        forMainFrameOnly: true,
-                      ),
-                    ]),
-                    initialUrlRequest: URLRequest(url: WebUri(uri.toString())),
-                    initialSettings: InAppWebViewSettings(
-                      useShouldOverrideUrlLoading: true,
-                    ),
-                    onLoadStop: checkWebSession,
-                    onUpdateVisitedHistory: (controller, url, _) {
-                      checkWebSession(controller, url);
-                      if (!mounted ||
-                          url == null ||
-                          url.host != 'mabsbygabs.com') {
-                        return;
-                      }
-                      setState(() {
-                        location = Uri.tryParse(url.toString());
-                      });
-                    },
-                    shouldOverrideUrlLoading: (controller, action) async {
-                      final url = action.request.url;
-                      if (action.isForMainFrame &&
-                          url?.host == 'mabsbygabs.com' &&
-                          url?.path == '/public/render/login' &&
-                          widget.onLogin != null) {
-                        if (mounted) widget.onLogin?.call();
-                        return NavigationActionPolicy.CANCEL;
-                      }
-                      return NavigationActionPolicy.ALLOW;
-                    },
-                  );
-                },
               ),
       ),
       bottomNavigationBar: Material(
@@ -245,7 +200,7 @@ class _PublicHomeState extends State<PublicHome> {
                 Icons.home_outlined,
                 'Inicio',
                 () => select(home),
-                active: (location ?? uri).path == home.path,
+                active: uri.path == home.path,
               ),
               action(
                 Icons.grid_view_rounded,

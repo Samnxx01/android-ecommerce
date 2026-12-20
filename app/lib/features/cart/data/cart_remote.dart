@@ -83,6 +83,7 @@ class CartRemote implements CartRepository {
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       if (status == 401 && session != null) throw CartFailure.expired;
+      if (status == 403) throw CartFailure.forbidden;
       if (status != null && status >= 400 && status < 500) {
         throw CartFailure.rejected;
       }

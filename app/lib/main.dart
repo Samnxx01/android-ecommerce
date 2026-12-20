@@ -12,6 +12,7 @@ import 'core/network/socket_events.dart';
 import 'env.dart' as env;
 import 'features/auth/data/remote_login_logo.dart';
 import 'features/auth/domain/login_logo.dart';
+import 'features/auth/domain/auth.dart' show SessionStatus;
 import 'features/auth/data/auth_remote.dart';
 import 'features/auth/data/auth_repository_impl.dart';
 import 'features/auth/presentation/auth_view_model.dart';
@@ -28,6 +29,9 @@ import 'core/network/web_session.dart';
 import 'features/cart/data/cart_remote.dart';
 import 'features/cart/presentation/cart_view_model.dart';
 import 'features/admin/domain/admin.dart';
+import 'features/governance/domain/governance.dart';
+import 'features/governance/data/governance_repository.dart';
+import 'features/governance/presentation/governance_page.dart';
 import 'features/admin/data/admin_repository_impl.dart';
 import 'features/admin/presentation/admin_page.dart';
 import 'features/menu/presentation/access_page.dart';
@@ -37,6 +41,8 @@ import 'features/store/data/home_repository_impl.dart';
 import 'features/store/data/store_repository_impl.dart';
 import 'features/menu/data/public_menu_repository.dart';
 import 'features/menu/presentation/public_home.dart';
+import 'features/cart/data/checkout_remote.dart';
+import 'features/cart/domain/checkout.dart';
 
 void main() {
   final startup = Stopwatch()..start();
@@ -70,7 +76,7 @@ class MyApp extends StatelessWidget {
                 padding: EdgeInsets.all(24),
                 child: Text(
                   'No se configuró el servidor de la tienda.'
-                  '\nRevisa API_BASE_URL en .env y vuelve a compilar.',
+                  '\nRevisa API_BASE_URL_FLUTTER en .env y vuelve a compilar.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -100,7 +106,7 @@ class MyApp extends StatelessWidget {
               headers: {'Accept': 'application/json'},
             ),
           );
-          if (metrics != null) client.interceptors.add(metrics!);
+          metrics?.attach(client);
           return client;
         },
         dispose: (_, client) => client.close(force: true),
@@ -110,6 +116,11 @@ class MyApp extends StatelessWidget {
         create: (c) => PaletteViewModel(c.read<PaletteRepository>())..refresh(),
       ),
       Provider(create: (c) => WebSession(c.read<Dio>().options.baseUrl)),
+      Provider<GovernanceRepository>(
+        create: (c) => GovernanceRepositoryImpl(
+          GovernanceRemote(c.read<Dio>(), c.read<BearerSession>()),
+        ),
+      ),
       Provider<AdminRepository>(
         create: (c) =>
             AdminRepositoryImpl(c.read<Dio>(), c.read<BearerSession>()),
@@ -166,7 +177,15 @@ class _SessionGate extends StatelessWidget {
         );
         return CartViewModel(remote, remote.sessionId, auth.logout);
       },
-      child: content(context, auth),
+      child: Provider<CheckoutRepository>(
+        create: (c) => CheckoutRemote(
+          c.read<Dio>(),
+          c.read<CartViewModel>().sessionId,
+          user == null ? null : c.read<BearerSession>(),
+          AuthRemote(c.read<Dio>(), c.read<BearerSession>()).turnstileSiteKey,
+        ),
+        child: content(context, auth),
+      ),
     );
   }
 
@@ -205,7 +224,7 @@ class _SessionGate extends StatelessWidget {
               events.menuChanges(),
             ),
           ),
-          auth.logout,
+          () => auth.checkSession(),
         );
         c.read<AppMetrics?>()?.observeScreen(
           'adminMenu',
@@ -233,14 +252,18 @@ class SessionWorkspace extends StatefulWidget {
 
 class _SessionWorkspaceState extends State<SessionWorkspace> {
   bool browsing = false;
-  bool web = false;
+  Future<bool> validate(BuildContext context) async {
+    final auth = context.read<AuthViewModel>();
+    final status = await auth.checkSession();
+    return status == SessionStatus.active;
+  }
+
   bool profile = false;
   bool users = false;
   Uri? initialUri;
   void showStore([Uri? uri]) {
     setState(() {
       initialUri = uri;
-      web = false;
       profile = false;
       users = false;
       browsing = true;
@@ -269,7 +292,7 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (users && !web && !profile) {
+        if (users && !profile) {
           setState(() => users = false);
         } else {
           modules();
@@ -285,7 +308,7 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
         title: 'Mi perfil',
         module: AdminModule.profile,
         back: modules,
-        expire: widget.logout,
+        expire: () => validate(context),
       );
     }
     final uri = initialUri;
@@ -315,17 +338,16 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
           ),
         );
       }
-      cart = active.component == 'Carrito';
+      final publicPath = uri.path.toLowerCase().replaceFirst(RegExp(r'/$'), '');
+      cart = active.component == 'Carrito' || publicPath == '/carrito';
       final module = AdminModule.resolve(active.component);
-      void openWeb() => setState(() => web = true);
-      if (!web && module != null) {
+      if (module != null) {
         if (module == AdminModule.dashboard && users) {
           return AdminPage(
             title: 'Usuarios',
             module: module,
             back: () => setState(() => users = false),
-            expire: widget.logout,
-            web: openWeb,
+            expire: () => validate(context),
           );
         }
         if (module == AdminModule.routes || module == AdminModule.dashboard) {
@@ -334,7 +356,6 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
             title: active.name,
             items: items!,
             back: modules,
-            web: openWeb,
             dashboard: module == AdminModule.dashboard,
             onUsers: module == AdminModule.dashboard
                 ? () => setState(() => users = true)
@@ -347,8 +368,53 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
           title: active.name,
           module: module,
           back: modules,
-          expire: widget.logout,
-          web: openWeb,
+          expire: () => validate(context),
+        );
+      }
+      if (!cart &&
+          publicPath != '/tienda' &&
+          !publicPath.startsWith('/public/render/')) {
+        final section = Section.resolve(
+          active.component,
+          uri.path,
+          active.name,
+        );
+        if (section != null) {
+          return GovernancePage(
+            key: ValueKey((uri, section)),
+            title: active.name,
+            section: section,
+            path: uri.path,
+            back: modules,
+            validate: () => validate(context),
+          );
+        }
+        return Scaffold(
+          appBar: AppBar(
+            leading: BackButton(onPressed: modules),
+            title: Text(active.name),
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.extension_outlined, size: 36),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Esta pantalla aún no tiene una versión móvil.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: modules,
+                    child: const Text('Mis módulos'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         );
       }
     }

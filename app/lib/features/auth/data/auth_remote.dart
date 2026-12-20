@@ -1,5 +1,6 @@
 import 'package:app/core/network/bearer_session.dart';
 import 'package:app/env.dart' as env;
+import '../domain/auth.dart';
 import 'package:app/core/network/web_session.dart';
 import 'package:dio/dio.dart';
 import 'package:app/core/domain/auth_exception.dart';
@@ -79,21 +80,39 @@ class AuthRemote {
     }
   }
 
+  Future<Map<String, dynamic>> _fetchUser() async {
+    final response = await _client.get<dynamic>(
+      '/api/registro/sesion/actual',
+      options: _session.options,
+    );
+    final body = _body(response.data);
+    _check(body);
+    final user = body['usuario'];
+    if (user is! Map<String, dynamic>) {
+      throw const AuthException('El servidor no devolvió una sesión válida.');
+    }
+    return user;
+  }
+
   Future<Map<String, dynamic>> currentUser() async {
     try {
-      final response = await _client.get<dynamic>(
-        '/api/registro/sesion/actual',
-        options: _session.options,
-      );
-      final body = _body(response.data);
-      _check(body);
-      final user = body['usuario'];
-      if (user is! Map<String, dynamic>) {
-        throw const AuthException('El servidor no devolvió una sesión válida.');
-      }
-      return user;
+      return await _fetchUser();
     } on DioException catch (error) {
       throw _error(error);
+    }
+  }
+
+  // A delayed response must never clear credentials from a newer login.
+  Future<SessionStatus> checkSession() async {
+    try {
+      await _fetchUser();
+      return SessionStatus.active;
+    } on DioException catch (error) {
+      return error.response?.statusCode == 401
+          ? SessionStatus.expired
+          : SessionStatus.unavailable;
+    } on AuthException {
+      return SessionStatus.unavailable;
     }
   }
 

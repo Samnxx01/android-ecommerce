@@ -31,8 +31,10 @@ class MenuViewModel extends ChangeNotifier {
       if (request != version) return;
       _items = result;
     } on SessionExpired {
-      if (request == version) expired();
-      return;
+      if (request != version) return;
+      error = 'No se pudo validar el acceso al menú. Vuelve a intentarlo.';
+      expired();
+      if (request != version) return;
     } catch (e) {
       if (request != version) return;
       error = e is MenuFailure ? e.message : 'No se pudo cargar el menú.';

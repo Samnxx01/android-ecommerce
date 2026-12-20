@@ -137,7 +137,7 @@ class CartPage extends StatelessWidget {
                   onPressed: vm.busy || vm.error != null || !cart.canCheckout
                       ? null
                       : checkout,
-                  child: const Text('Continuar en la web'),
+                  child: const Text('Finalizar compra'),
                 ),
               ],
             ),

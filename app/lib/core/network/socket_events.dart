@@ -27,6 +27,7 @@ class SocketEvents {
 
         for (final event in [
           'gobernanza:invalidada',
+          'herencia-global:invalidada',
           'parametrizacion:invalidada',
           'corporativo:invalidado',
         ]) {

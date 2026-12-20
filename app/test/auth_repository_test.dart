@@ -1,4 +1,7 @@
 import 'package:app/features/auth/data/auth_remote.dart';
+import 'package:app/features/auth/data/auth_repository_impl.dart';
+import 'package:app/features/auth/domain/auth.dart';
+import 'package:app/features/auth/presentation/auth_view_model.dart';
 import 'package:app/core/network/bearer_session.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,6 +150,56 @@ void main() {
     }
     await expectLater(auth.currentUser(), throwsA(isA<AuthException>()));
     expect(requests.length, 4);
+  });
+
+  test('a web session warning only expires an unauthorized native user', () async {
+    final vm = AuthViewModel(AuthRepositoryImpl(auth));
+    addTearDown(vm.dispose);
+    replies['/api/seguridad/captcha/publico'] = {
+      'data': {'activo': false},
+    };
+    replies['/api/login/cliente'] = {'token': 'native-token'};
+    const path = '/api/registro/sesion/actual';
+    replies[path] = {
+      'usuario': {'correo': 'client@example.com'},
+    };
+    await vm.login('client@example.com', 'password', (_) async => null);
+    final user = vm.user;
+    expect(user, isNotNull);
+    expect(await vm.checkSession(), SessionStatus.active);
+    replies[path] = {};
+    expect(await vm.checkSession(), SessionStatus.unavailable);
+    expect(vm.user, same(user));
+
+    var status = 403;
+    client.interceptors.insert(
+      0,
+      InterceptorsWrapper(
+        onRequest: (request, handler) {
+          expect(request.path, path);
+          expect(request.headers['Authorization'], 'Bearer native-token');
+          handler.reject(
+            DioException.badResponse(
+              statusCode: status,
+              requestOptions: request,
+              response: Response<dynamic>(
+                requestOptions: request,
+                statusCode: status,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    for (final code in [403, 500]) {
+      status = code;
+      expect(await vm.checkSession(), SessionStatus.unavailable);
+      expect(vm.user, same(user));
+    }
+    status = 401;
+    expect(await vm.checkSession(), SessionStatus.expired);
+    expect(vm.user, isNull);
+    await expectLater(auth.currentUser(), throwsA(isA<AuthException>()));
   });
 
   test('missing or malformed token blocks session lookup', () async {

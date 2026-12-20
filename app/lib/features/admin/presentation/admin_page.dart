@@ -11,12 +11,10 @@ class AdminPage extends StatelessWidget {
     required this.module,
     required this.back,
     required this.expire,
-    this.web,
   });
   final String title;
   final AdminModule module;
   final VoidCallback back, expire;
-  final VoidCallback? web;
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
@@ -31,12 +29,6 @@ class AdminPage extends StatelessWidget {
             leading: BackButton(onPressed: back),
             title: Text(title),
             actions: [
-              if (web != null && vm.failure == null)
-                IconButton(
-                  tooltip: 'Ver versión web',
-                  onPressed: web,
-                  icon: const Icon(Icons.language),
-                ),
               IconButton(
                 tooltip: 'Actualizar',
                 onPressed: vm.load,

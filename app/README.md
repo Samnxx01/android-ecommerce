@@ -1,6 +1,6 @@
 # MABS by Gabs
 
-Aplicación Flutter para Android e iOS. La tienda se abre en Inicio sin exigir una sesión. El catálogo y el carrito se renderizan en Flutter. **El checkout se carga en una WebView** dentro de la aplicación.
+Aplicación Flutter para Android e iOS. La tienda pública, el carrito y la facturación se muestran en Flutter. La vista web de pago se reserva para Wompi.
 
 ## Ejecutar la app
 
@@ -12,12 +12,14 @@ Ejecuta los comandos desde `app/`, el directorio que contiene [pubspec.yaml](pub
 
 En Android Studio, la configuración compartida [app-mabs (.env)](../.run/MABS-env.run.xml) pasa el archivo a Flutter. Si creas otra configuración, añade `--dart-define-from-file=.env` en los argumentos de Flutter y usa `app/` como directorio de trabajo.
 
+En Android, [Gradle](android/build.gradle.kts) lee únicamente la URL de `app/.env` si la compilación no recibe `API_BASE_URL_FLUTTER` ni `API_BASE_URL`. Mantén `--dart-define-from-file=.env` para incluir las demás variables y para compilar en otras plataformas.
+
 ### Variables de compilación
 
 Ejemplo para el backend de MABS. Los tres campos de claves se dejan vacíos a propósito.
 
 ```dotenv
-API_BASE_URL=https://api-azure.mabsbygabs.com
+API_BASE_URL_FLUTTER=https://api-azure.mabsbygabs.com
 TURNSTILE_BASE_URL=https://mabsbygabs.com/
 TURNSTILE_SITE_KEY=
 NEW_RELIC_ANDROID_TOKEN=
@@ -26,7 +28,7 @@ NEW_RELIC_IOS_TOKEN=
 
 | Variable | Uso |
 | --- | --- |
-| `API_BASE_URL` | Obligatoria. Origen HTTPS con puerto opcional, sin `/api`, credenciales, consulta ni fragmento. |
+| `API_BASE_URL_FLUTTER` | Origen HTTPS con puerto opcional, sin `/api`, credenciales, consulta ni fragmento. Si se omite, se usa `API_BASE_URL` por compatibilidad. |
 | `TURNSTILE_BASE_URL` | Origen web autorizado por Cloudflare para el desafío de inicio de sesión. |
 | `TURNSTILE_SITE_KEY` | Clave pública de respaldo si la configuración pública del servidor devuelve la clave vacía. |
 | `NEW_RELIC_ANDROID_TOKEN` | Token de la aplicación móvil Android en New Relic. |
@@ -36,17 +38,12 @@ NEW_RELIC_IOS_TOKEN=
 
 [backend.dart](lib/core/network/backend.dart) valida el origen. [main.dart](lib/main.dart) lo asigna al cliente Dio y lo reutiliza en la sesión web y Socket.IO. Si falta o es inválido, la app muestra un aviso de configuración y evita conectarse a un servidor predeterminado.
 
-> **Cambio de entorno.** `API_BASE_URL` afecta al cliente Flutter y a las rutas de medios que resuelve contra la API. La tienda web sigue apuntando a `mabsbygabs.com`. Cambiar la API por sí solo no pone el checkout web en modo de pruebas.
-
 ## Checkout y Wompi
 
-La app abre el [checkout web de MABS](https://mabsbygabs.com/public/render/finalizar-compra) dentro de Flutter. El primer paso no lanza el navegador externo. La disponibilidad de Wompi y los pasos posteriores dependen del sitio y de la configuración del comercio.
-
-1. [Mi carrito](lib/features/cart/presentation/cart_page.dart) muestra **Continuar en la web** cuando hay artículos. El botón se habilita al terminar las operaciones pendientes si no hay errores y todos los artículos están disponibles dentro de sus límites.
-2. [PublicHome](lib/features/menu/presentation/public_home.dart) selecciona `/public/render/finalizar-compra`. La ruta se carga en `InAppWebView` porque queda fuera de las [pantallas de tienda nativas](lib/features/store/presentation/store_page.dart).
-3. [WebSession](lib/core/network/web_session.dart) entrega al sitio de MABS el identificador que Flutter usa como `x-session-id`. Si hay una sesión autenticada, prepara las cookies y el token CSRF. Si falla esta preparación, la pantalla ofrece reintentar.
-4. **Con PSE**, si el servidor devuelve `wompiCheckoutUrl`, el frontend de MABS asigna esa URL a `window.location.href`. La página navega a Wompi dentro de la WebView. Los pasos adicionales del banco pueden requerir salir de la app. La integración depende del método habilitado y de la respuesta del servidor.
-5. Flutter no procesa datos de tarjeta ni recibe un resultado nativo de Wompi. Al volver a abrir el carrito, el [ViewModel](lib/features/cart/presentation/cart_view_model.dart) consulta su estado al backend en lugar de reutilizar un identificador que pudo quedar cerrado.
+1. [Explorar](lib/features/menu/presentation/public_home.dart) muestra los destinos públicos compatibles con Flutter. Una ruta desconocida nunca se abre en una vista web.
+2. En [Mi carrito](lib/features/cart/presentation/cart_page.dart), **Finalizar compra** abre el [formulario de facturación](lib/features/cart/presentation/checkout_page.dart). El cliente conserva la sesión del carrito y realiza la verificación de Turnstile cuando está activa.
+3. [CheckoutRemote](lib/features/cart/data/checkout_remote.dart) envía la facturación a la API configurada, comprueba el total e inicia el flujo PSE de Wompi. Solo se abre una URL HTTPS de `checkout.wompi.co` devuelta por el servidor. La autorización bancaria puede abrir una aplicación externa.
+4. Al cerrar Wompi, Flutter consulta el estado en el servidor. La redirección por sí sola no confirma la compra. Al salir se actualiza el carrito por sesión.
 
 ### Cómo verificar el pago
 
@@ -58,17 +55,29 @@ La app abre el [checkout web de MABS](https://mabsbygabs.com/public/render/final
 
 | Módulo | Qué resuelve |
 | --- | --- |
-| [Tienda](lib/features/store/presentation/store_page.dart) | Inicio, catálogo, detalles, Quiénes somos, Modelo de negocio y Contáctanos. El mapa usa contenido web integrado. |
+| [Tienda](lib/features/store/presentation/store_page.dart) | Inicio, catálogo, detalles, Quiénes somos, Modelo de negocio y Contáctanos. El botón de ubicación abre Google Maps fuera de la app. |
 | [Autenticación](lib/features/auth/data/auth_remote.dart) | Login, comprobación de sesión, cierre de sesión y [verificación con Turnstile](docs/turnstile.md). |
 | [Menú](lib/features/menu/data/menu_repository_impl.dart) | Combina el árbol administrativo con el catálogo autorizado. El menú público se obtiene por separado. |
-| [Administración](lib/features/admin/domain/admin.dart) | Resuelve perfil, productos, rutas y panel. Los destinos sin vista Flutter se abren en la WebView cuando corresponda. |
-| [Carrito](lib/features/cart/data/cart_remote.dart) | Consulta y modifica artículos en `/api/carrito`, conserva el identificador de sesión y entrega el flujo al checkout web. |
+| [Administración](lib/features/admin/domain/admin.dart) | Perfil, productos, accesos y panel de usuarios en Flutter. |
+| [Gobernanza](lib/features/governance/domain/governance.dart) | El adaptador se elige entre las rutas autorizadas por el backend. Las rutas administrativas sin pantalla móvil muestran un aviso y permiten volver al menú. |
+| [Carrito](lib/features/cart/data/cart_remote.dart) | Consulta y modifica artículos en `/api/carrito`, conserva el identificador de sesión y abre la facturación nativa. |
+
+### Administración nativa
+
+[SessionWorkspace](lib/main.dart) comprueba el acceso antes de abrir un módulo privado. El [repositorio de gobernanza](lib/features/governance/data/governance_repository.dart) usa la sesión Bearer de Flutter, el origen configurado y la ruta de la vista en las cabeceras. Los destinos del menú nunca se utilizan como endpoints de escritura. Los cambios requieren confirmación y un método permitido por `/api/seguridad/rutas/mis-acciones`. Si la consulta de métodos falla, la pantalla conserva el modo de lectura. El servidor vuelve a aplicar sus controles de acceso.
+
+- Herencias SA y TG permiten consultar, reasignar vistas y acciones disponibles y desactivar registros. La herencia global permite configurar el marco de un tenant o un usuario.
+- Reglas TG permite crear, editar, desactivar y eliminar reglas. Para SA se puede consultar, activar, desactivar y eliminar según el alcance que devuelve el servidor.
+- Se pueden actualizar los campos disponibles del tenant global y del perfil corporativo, previsualizar y activar o desactivar logos, editar nombre y orden de rutas y elegir el precio predeterminado de membresía.
+- Catálogo Tenant, botones por alcance, jerarquía de usuarios y tenants corporativos ofrecen consultas con búsqueda. Las demás operaciones del sitio requieren la web.
+
+Para incorporar otra pantalla, registra su componente y sus rutas en `Section.resolve`, define el contrato del repositorio y añade pruebas de permisos y revocación en [governance_test.dart](test/governance_test.dart). La sesión de la tienda y el checkout se gestionan aparte.
 
 ### Marca y eventos
 
 - El arranque de Android usa un recurso local. Flutter consulta la [paleta](lib/theme/data/remote_palette.dart), el [logo y los fondos](lib/features/auth/data/remote_login_logo.dart) publicados por el servidor. El [indicador de carga](lib/widgets/brand_loader.dart) respeta la preferencia de movimiento reducido.
 - [Inicio](lib/features/store/data/home_repository_impl.dart) puede mostrar las campañas y las categorías antes de que termine la descarga de productos.
-- [Socket.IO](lib/core/network/socket_events.dart) utiliza `/socket.io` en la sesión administrativa. Los eventos `gobernanza:invalidada`, `parametrizacion:invalidada` y `corporativo:invalidado` solicitan una actualización del menú. El cliente agrupa los avisos cercanos.
+- [Socket.IO](lib/core/network/socket_events.dart) utiliza `/socket.io` en la sesión administrativa. Los eventos `gobernanza:invalidada`, `herencia-global:invalidada`, `parametrizacion:invalidada` y `corporativo:invalidado` solicitan una actualización del menú. El cliente agrupa los avisos cercanos.
 
 ### New Relic
 
@@ -77,7 +86,18 @@ La app abre el [checkout web de MABS](https://mabsbygabs.com/public/render/final
 | Evento | Qué mide |
 | --- | --- |
 | `MabsScreen` | Tiempo hasta el primer fotograma de Flutter y hasta que las pantallas instrumentadas presentan datos o un error. `home` y `homeProducts` distinguen las primeras secciones del catálogo completo. |
-| `MabsRequest` | Duración y estado HTTP de las solicitudes del cliente Dio. El estado 0 indica que no hubo respuesta HTTP. |
+| `MabsRequest` | Método, ruta normalizada, dominio, duración y estado HTTP de Dio. El estado 0 indica que no hubo respuesta HTTP. |
+
+**HTTP requests** agrupa por dominio cuando está seleccionado **Request domain**. Para consultar las operaciones de la nueva compilación por método, ruta y estado, usa NRQL.
+
+```sql
+SELECT count(*) AS 'Solicitudes', average(durationMs) AS 'Promedio ms',
+       percentile(durationMs, 95) AS 'P95 ms'
+FROM MabsRequest WHERE endpoint IS NOT NULL
+FACET endpoint, statusCode SINCE 30 minutes ago LIMIT MAX
+```
+
+El cliente Dio envía una transacción HTTP por respuesta al agente y conserva el evento personalizado para el desglose. Los fallos de transporte sin respuesta se reportan por separado. Las rutas agrupan identificadores variables, por ejemplo `POST /api/carrito/:cartId/items`. El interceptor excluye parámetros de consulta, credenciales y cuerpos. Los rechazos 403 incluyen una categoría en `reason` cuando es posible reconocerla.
 
 La configuración habilita los mensajes de consola y la captura de cuerpos de respuestas con error. Evita registrar credenciales, datos de tarjeta y datos personales. Revisa las respuestas de error del servicio antes de habilitar la captura en producción.
 
@@ -97,7 +117,7 @@ La última prueba de configuración requiere los dos tokens móviles. Comprueba 
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| La app avisa que falta el servidor | Comprueba el directorio de trabajo, el argumento `--dart-define-from-file` y el formato de `API_BASE_URL`. |
+| La app avisa que falta el servidor | Comprueba el directorio de trabajo, el argumento `--dart-define-from-file` y el formato de `API_BASE_URL_FLUTTER`. |
 | Windows pide soporte para enlaces simbólicos | Activa el Modo de desarrollador de Windows si Flutter lo solicita al instalar plugins. |
 | El emulador aparece desconectado | Comprueba `flutter devices` y selecciona un dispositivo disponible. |
 | Flutter advierte sobre KGP en `newrelic_mobile` | Revisa el resultado final de Gradle. El aviso puede aparecer incluso con Kotlin integrado activo. El [plugin de Android](android/build.gradle.kts) se declara una sola vez y se aplica en [el módulo de la app](android/app/build.gradle.kts). |
