@@ -68,76 +68,112 @@ abstract final class MenuDto {
     List<dynamic> tree,
     List<dynamic> catalog,
   ) {
+    final rows = catalog
+        .whereType<Map>()
+        .where(
+          (row) =>
+              row['estadoRuta'] != false && row['mostrarEnSidebar'] != false,
+        )
+        .toList();
     final ids = <String, Map>{}, paths = <String, Map>{};
-    for (final row in catalog.whereType<Map>()) {
-      if (row['estadoRuta'] == false || row['mostrarEnSidebar'] == false) {
-        continue;
-      }
-      for (final key in ['_id', 'iud']) {
-        final id = row[key]?.toString().trim();
-        if (id != null && id.isNotEmpty) ids[id] = row;
+    for (final row in rows) {
+      for (final key in _keys(row)) {
+        ids[key] = row;
       }
       final path = _path(row['path']);
       if (path != null) paths[path] = row;
     }
-    final nested = tree.whereType<Map>().any(
-      (row) => row['children'] is List && (row['children'] as List).isNotEmpty,
-    );
-    Map bindRow(Map row) {
-      final match =
-          ids[row['_id']?.toString().trim()] ??
-          ids[row['iud']?.toString().trim()] ??
-          paths[_path(row['path'])];
-      final children = row['children'];
-      return {
-        ...row,
-        'path': match == null ? null : match['path'] ?? row['path'],
-        'component': match?['component'] ?? row['component'],
-        if (children is List)
-          'children': children.whereType<Map>().map(bindRow).toList(),
-      };
+    Map? match(Map row) =>
+        _keys(row).map((id) => ids[id]).whereType<Map>().firstOrNull ??
+        paths[_path(row['path'])];
+
+    final nodes = <Map>[];
+    final seen = <Map, Map>{};
+    final parents = <Map, Map>{};
+    void visit(Map row, [Map? parent]) {
+      final allowed = match(row);
+      final original = allowed ?? row;
+      final node = seen.putIfAbsent(original, () {
+        final merged = <dynamic, dynamic>{
+          ...?allowed,
+          ...row,
+          'path': allowed?['path'],
+          'component': allowed?['component'] ?? row['component'],
+          'padreId':
+              _parent(row) ?? (allowed == null ? null : _parent(allowed)),
+          'children': <Map>[],
+        };
+        nodes.add(merged);
+        return merged;
+      });
+      if (parent != null) parents[node] = parent;
+      for (final key in ['children', 'hijos']) {
+        final children = row[key];
+        if (children is List) {
+          for (final child in children.whereType<Map>()) {
+            visit(child, node);
+          }
+        }
+      }
     }
 
-    final source = nested ? tree : _hierarchy(tree.whereType<Map>());
-    final menu = parse(source.whereType<Map>().map(bindRow).toList());
-    if (menu.isNotEmpty) return menu;
-    final visible = catalog.whereType<Map>().where((row) {
-      if (row['mostrarEnSidebar'] == false) return false;
-      final layout = row['layout']?.toString().trim().toLowerCase();
-      return row['estadoRuta'] == true &&
-          (layout == 'adminlayout' || layout == 'privatelayout');
-    });
-    return parse(_hierarchy(visible));
+    if (tree.isNotEmpty) {
+      for (final row in tree.whereType<Map>()) {
+        visit(row);
+      }
+    } else {
+      for (final row in rows) {
+        final layout = row['layout']?.toString().trim().toLowerCase();
+        if (row['estadoRuta'] == true &&
+            (layout == 'adminlayout' || layout == 'privatelayout')) {
+          visit(row);
+        }
+      }
+    }
+    // Ancestors absent from the tree are headings only, never new destinations.
+    final byId = <String, Map>{};
+    for (final entry in seen.entries) {
+      for (final key in {..._keys(entry.key), ..._keys(entry.value)}) {
+        byId[key] = entry.value;
+      }
+    }
+    for (var i = 0; i < nodes.length; i++) {
+      final node = nodes[i];
+      if (parents.containsKey(node)) continue;
+      final ref = _parent(node);
+      if (ref == null) continue;
+      final keys = ref is Map ? _keys(ref) : [ref.toString().trim()];
+      var parent = keys.map((key) => byId[key]).whereType<Map>().firstOrNull;
+      if (parent == null) {
+        final source =
+            keys.map((key) => ids[key]).whereType<Map>().firstOrNull ??
+            (ref is Map && ref['name'] is String && keys.isNotEmpty
+                ? ref
+                : null);
+        if (source == null) continue;
+        parent = {...source, 'path': null, 'children': <Map>[]};
+        nodes.add(parent);
+        for (final key in _keys(source)) {
+          byId[key] = parent;
+        }
+      }
+      parents[node] = parent;
+    }
+    return parse(_hierarchy(nodes, parents));
   }
 
-  // Some responses carry parent references instead of nested children.
-  static List<Map> _hierarchy(Iterable<Map> rows) {
-    final nodes = [
-      for (final row in rows) {...row, 'children': <Map>[]},
-    ];
-    final byId = <String, Map>{};
-    Iterable<String> keysOf(Map row) sync* {
-      for (final key in ['_id', 'iud']) {
-        final value = row[key]?.toString().trim();
-        if (value != null && value.isNotEmpty) yield value;
-      }
+  static Iterable<String> _keys(Map row) sync* {
+    for (final key in ['_id', 'iud', 'id']) {
+      final value = row[key];
+      if (value is String && value.trim().isNotEmpty) yield value.trim();
     }
+  }
 
-    for (final node in nodes) {
-      for (final id in keysOf(node)) {
-        byId[id] = node;
-      }
-    }
+  static dynamic _parent(Map row) =>
+      row['padreId'] ?? row['parentId'] ?? row['padre'];
+
+  static List<Map> _hierarchy(List<Map> nodes, Map<Map, Map> parents) {
     final roots = <Map>[];
-    final parents = <Map, Map>{};
-    for (final node in nodes) {
-      final ref = node['padreId'];
-      final Iterable<String?> ids = ref is Map
-          ? keysOf(ref)
-          : [ref?.toString().trim()];
-      final parent = ids.map((id) => byId[id]).whereType<Map>().firstOrNull;
-      if (parent != null) parents[node] = parent;
-    }
     final cyclic = <Map>{};
     final checked = <Map>{};
     for (final node in nodes) {

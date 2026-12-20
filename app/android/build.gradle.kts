@@ -1,3 +1,13 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("com.newrelic.agent.android:agent-gradle-plugin:7.8.6")
+    }
+}
+
 allprojects {
     repositories {
         google()

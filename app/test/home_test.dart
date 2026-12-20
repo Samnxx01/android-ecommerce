@@ -11,17 +11,25 @@ import 'package:material_ui/material_ui.dart';
 
 class FakeHome implements HomeRepository {
   @override
-  Future<HomeContent> load() async => const HomeContent(
-    categories: [
-      HomeCategory('a', 'Maquillaje', null),
-      HomeCategory('b', 'Servicios', null),
-    ],
-    heading: 'Bienvenida a la tienda',
-    products: [
-      Product('Labial', 'Mate', '100', null, categoryId: 'a', featured: true),
-      Product('Corte', 'Estudio', '150', null, categoryId: 'b'),
-    ],
-  );
+  Future<HomeContent> load({void Function(HomeContent)? onPreview}) async =>
+      const HomeContent(
+        categories: [
+          HomeCategory('a', 'Maquillaje', null),
+          HomeCategory('b', 'Servicios', null),
+        ],
+        heading: 'Bienvenida a la tienda',
+        products: [
+          Product(
+            'Labial',
+            'Mate',
+            '100',
+            null,
+            categoryId: 'a',
+            featured: true,
+          ),
+          Product('Corte', 'Estudio', '150', null, categoryId: 'b'),
+        ],
+      );
 }
 
 void main() {
@@ -88,10 +96,13 @@ void main() {
         },
       ),
     );
+    HomeContent? preview;
     final home = await HomeRepositoryImpl(
       client,
       StoreRepositoryImpl(client),
-    ).load();
+    ).load(onPreview: (value) => preview = value);
+    expect(preview?.categories.single.name, 'Belleza');
+    expect(preview?.products, isEmpty);
     expect(home.heading, 'Tu tienda');
     expect(home.message, 'Descubre MABS');
     expect(

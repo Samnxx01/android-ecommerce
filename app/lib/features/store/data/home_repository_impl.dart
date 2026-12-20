@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../../core/network/backend.dart';
 import '../domain/home.dart';
 import '../domain/store.dart';
 
@@ -27,12 +28,7 @@ class HomeRepositoryImpl implements HomeRepository {
       if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id)) return null;
       return image('/api/configuration/contenido/destacado/media/$id');
     }
-    final path = text(value);
-    if (path.isEmpty) return null;
-    final parsed = Uri.tryParse(path);
-    if (parsed == null) return null;
-    final uri = Uri.parse(client.options.baseUrl).resolveUri(parsed);
-    return uri.scheme == 'https' && uri.userInfo.isEmpty ? uri : null;
+    return backendMedia(client.options.baseUrl, text(value));
   }
 
   Future<List<Map>> _list(
@@ -71,12 +67,21 @@ class HomeRepositoryImpl implements HomeRepository {
   }
 
   @override
-  Future<HomeContent> load() async {
-    final (ads, rows, products) = await (
-      _campaigns(),
-      _list('/api/productos/categorias', 'data'),
-      catalog.products(),
-    ).wait;
+  Future<HomeContent> load({void Function(HomeContent)? onPreview}) async {
+    final sections = (_campaigns(), _list('/api/productos/categorias', 'data'))
+        .wait
+        .then((result) {
+          final (ads, rows) = result;
+          if (ads.isNotEmpty || rows.isNotEmpty) {
+            onPreview?.call(_map(ads, rows, const []));
+          }
+          return result;
+        });
+    final ((ads, rows), products) = await (sections, catalog.products()).wait;
+    return _map(ads, rows, products);
+  }
+
+  HomeContent _map(List<Map> ads, List<Map> rows, List<Product> products) {
     final categories = <HomeCategory>[];
     for (final row in rows) {
       if (row['estado'] == false || row['nivel'].toString() != '1') continue;

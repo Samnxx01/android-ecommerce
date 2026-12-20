@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../../core/network/backend.dart';
 import '../domain/store.dart';
 
 class StoreRepositoryImpl implements StoreRepository {
@@ -129,14 +130,8 @@ class StoreRepositoryImpl implements StoreRepository {
       final url = _text(
         raw is Map ? raw['url'] ?? raw['imageUrl'] ?? raw['src'] : raw,
       );
-      if (url.isEmpty || url.startsWith('data:')) continue;
-      final parsed = Uri.tryParse(url);
-      if (parsed == null) continue;
-      final resolved = Uri.parse(client.options.baseUrl).resolveUri(parsed);
-      if (resolved.scheme == 'https' && resolved.userInfo.isEmpty) {
-        image = resolved;
-        break;
-      }
+      image = backendMedia(client.options.baseUrl, url);
+      if (image != null) break;
     }
     final category = row['categoria'];
     final sub = row['subcategoria'];

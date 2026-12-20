@@ -54,6 +54,51 @@ void main() {
     }
   });
 
+  test('restores missing parent nodes without granting additional links', () {
+    final menu = MenuDto.authorized(
+      [
+        {'name': 'Usuarios', 'path': '/admin/usuarios'},
+        {'name': 'Oculto', 'path': '/admin/oculto'},
+      ],
+      [
+        {'name': 'Gobernanza', '_id': 'root', 'path': '/admin'},
+        {'name': 'Tenant', '_id': 'branch', 'iud': 'alias', 'parentId': 'root'},
+        {
+          'name': 'Usuarios',
+          'path': '/admin/usuarios',
+          'padreId': {'iud': 'alias'},
+        },
+      ],
+    );
+    expect(menu.single.name, 'Gobernanza');
+    expect(menu.single.uri, isNull);
+    final group = menu.single.children.single;
+    expect(group.name, 'Tenant');
+    expect(group.children.single.uri?.path, '/admin/usuarios');
+  });
+
+  test('keeps explicit nested routes even when catalog is flat', () {
+    final menu = MenuDto.authorized(
+      [
+        {
+          'name': 'Vistas privadas',
+          'hijos': [
+            {
+              'name': 'Configuración',
+              'children': [
+                {'name': 'Logos', 'path': '/admin/logos'},
+              ],
+            },
+          ],
+        },
+      ],
+      [
+        {'path': '/admin/logos'},
+      ],
+    );
+    expect(menu.single.children.single.children.single.name, 'Logos');
+  });
+
   test('matches normalized legacy admin routes', () {
     final menu = MenuDto.authorized(
       [
@@ -81,6 +126,79 @@ void main() {
     ]);
     expect(menu.single.name, 'Ventas');
     expect(MenuDto.authorized([row], []), isEmpty);
+  });
+
+  test(
+    'resolves the configured background and honors disabled branding',
+    () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.org'));
+      addTearDown(() => dio.close());
+      final bg = <String, dynamic>{'imageUrl': '/media/login.png'};
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                data: {
+                  'branding': {
+                    'widgets': {'loginBackground': bg},
+                  },
+                },
+              ),
+            );
+          },
+        ),
+      );
+      final source = RemoteLoginLogo(dio);
+      expect(
+        (await source.background()).toString(),
+        'https://example.org/media/login.png',
+      );
+      bg['imageUrl'] = 'https://api.mabsbygabs.com/api/front/imgFondo/ver/id';
+      expect(
+        (await source.background()).toString(),
+        'https://example.org/api/front/imgFondo/ver/id',
+      );
+      expect(await source.background(loading: true), isNull);
+      bg['enabled'] = false;
+      expect(await source.background(), isNull);
+      bg
+        ..['enabled'] = true
+        ..['imageUrl'] = 'http://example.org/insecure.jpg';
+      expect(await source.background(), isNull);
+    },
+  );
+
+  test('reuses only successful logo downloads', () async {
+    final client = Dio(BaseOptions(baseUrl: 'https://example.org'));
+    addTearDown(() => client.close());
+    int requests = 0;
+    client.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (request, handler) {
+          requests++;
+          handler.resolve(
+            Response(
+              requestOptions: request,
+              data: {
+                'logo': requests == 1
+                    ? {}
+                    : {'dataUrl': 'data:image/png;base64,AQID'},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final source = RemoteLoginLogo(
+      client,
+      cacheDuration: const Duration(minutes: 5),
+    );
+    expect(await source.load(), isNull);
+    await Future.wait([source.load(), source.load()]);
+    expect(await source.load(), [1, 2, 3]);
+    expect(requests, 2);
   });
 
   test('login reads current public logo and respects deactivation', () async {

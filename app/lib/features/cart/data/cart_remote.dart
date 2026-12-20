@@ -37,12 +37,20 @@ class CartRemote implements CartRepository {
     String productId,
     int quantity,
     Shade? shade,
-  ) => _request('POST', cartId == null ? '/items' : '/${_id(cartId)}/items', {
-    'productoId': productId,
-    'cantidad': quantity,
-    if (shade != null)
-      'color': {'name': shade.name, 'pantone': shade.value, 'hex': shade.value},
-  });
+  ) => _request(
+    'POST',
+    cartId == null || cartId.isEmpty ? '/items' : '/${_id(cartId)}/items',
+    {
+      'productoId': productId,
+      'cantidad': quantity,
+      if (shade != null)
+        'color': {
+          'name': shade.name,
+          'pantone': shade.value,
+          'hex': shade.value,
+        },
+    },
+  );
   @override
   Future<Cart> change(String cartId, String itemId, int quantity) => _request(
     'PUT',
@@ -85,7 +93,7 @@ class CartRemote implements CartRepository {
 
 abstract final class CartDto {
   static String id(Map row) {
-    final value = row['_id'] ?? row['iud'];
+    final value = row['_id'] ?? row['iud'] ?? row['id'];
     if (value is! String || value.trim().isEmpty) throw CartFailure.unavailable;
     return value;
   }
@@ -120,8 +128,10 @@ abstract final class CartDto {
         ),
       );
     }
+    // A guest has no persisted cart until the first item is added.
+    final rawId = raw['_id'] ?? raw['iud'] ?? raw['id'];
     return Cart(
-      id(raw),
+      lines.isEmpty && (rawId == null || rawId == '') ? '' : id(raw),
       lines,
       raw['moneda'] is String ? raw['moneda'] : '',
       number(raw['total'] ?? raw['totalConImpuestos']),

@@ -15,6 +15,7 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
+  late final Future<Uri?> _background = context.read<LoginLogo>().background();
   late final Future<Uint8List?> _logo = context.read<LoginLogo>().load();
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
@@ -46,122 +47,205 @@ class _LoginPageState extends State<LoginPage> {
     final vm = context.watch<AuthViewModel>();
     final busy = vm.busy;
     final error = vm.error;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _form,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FutureBuilder<Uint8List?>(
-                      future: _logo,
-                      builder: (_, snapshot) {
-                        final bytes = snapshot.data;
-                        if (bytes == null || bytes.isEmpty) {
-                          return const SizedBox.shrink();
-                        }
-                        return Image.memory(
-                          bytes,
-                          height: 104,
-                          fit: BoxFit.contain,
-                          semanticLabel: 'Logo corporativo',
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        );
-                      },
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          FutureBuilder<Uri?>(
+            future: _background,
+            builder: (_, snapshot) {
+              final uri = snapshot.data;
+              if (uri == null) return const SizedBox.shrink();
+              return Image.network(
+                uri.toString(),
+                fit: BoxFit.cover,
+                cacheWidth:
+                    (MediaQuery.sizeOf(context).width *
+                            MediaQuery.devicePixelRatioOf(context))
+                        .clamp(360, 1600)
+                        .round(),
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              );
+            },
+          ),
+          ColoredBox(color: colors.surface.withValues(alpha: 0.24)),
+          SafeArea(
+            child: Column(
+              children: [
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Material(
+                      color: colors.surface,
+                      shape: const CircleBorder(),
+                      child: const BackButton(),
                     ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Iniciar sesión',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 24),
-                    TextFormField(
-                      controller: _email,
-                      enabled: !busy,
-                      decoration: const InputDecoration(
-                        labelText: 'Correo electrónico',
-                        border: OutlineInputBorder(),
-                      ),
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.username],
-                      textInputAction: TextInputAction.next,
-                      autocorrect: false,
-                      validator: (value) =>
-                          value != null &&
-                              RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                  .hasMatch(value.trim())
-                          ? null
-                          : 'Ingresa un correo válido.',
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _password,
-                      enabled: !busy,
-                      obscureText: _hidePassword,
-                      autofillHints: const [AutofillHints.password],
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(
-                        labelText: 'Contraseña',
-                        border: const OutlineInputBorder(),
-                        suffixIcon: IconButton(
-                          tooltip: _hidePassword
-                              ? 'Mostrar contraseña'
-                              : 'Ocultar contraseña',
-                          onPressed: () =>
-                              setState(() => _hidePassword = !_hidePassword),
-                          icon: Icon(
-                            _hidePassword
-                                ? Icons.visibility
-                                : Icons.visibility_off,
-                          ),
-                        ),
-                      ),
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _login(),
-                      validator: (value) => value == null || value.isEmpty
-                          ? 'Ingresa tu contraseña.'
-                          : null,
-                    ),
-                    if (error != null) ...[
-                      const SizedBox(height: 16),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          error,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: busy ? null : _login,
-                      child: busy
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Ingresar'),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 448),
+                        child: Material(
+                          elevation: 4,
+                          borderRadius: BorderRadius.circular(16),
+                          color: colors.surfaceContainerHighest.withValues(
+                            alpha: 0.96,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Theme(
+                              data: theme.copyWith(
+                                inputDecorationTheme: theme.inputDecorationTheme
+                                    .copyWith(fillColor: colors.surface),
+                              ),
+                              child: Form(
+                                key: _form,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    FutureBuilder<Uint8List?>(
+                                      future: _logo,
+                                      builder: (_, snapshot) {
+                                        final bytes = snapshot.data;
+                                        if (bytes == null || bytes.isEmpty) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Image.memory(
+                                          bytes,
+                                          height: 104,
+                                          fit: BoxFit.contain,
+                                          semanticLabel: 'Logo corporativo',
+                                          errorBuilder: (_, _, _) =>
+                                              const SizedBox.shrink(),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 20),
+                                    Text(
+                                      'Bienvenido/a de vuelta',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.headlineSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Accede a tu cuenta',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 24),
+                                    TextFormField(
+                                      controller: _email,
+                                      enabled: !busy,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Correo electrónico',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      keyboardType: TextInputType.emailAddress,
+                                      autofillHints: const [
+                                        AutofillHints.username,
+                                      ],
+                                      textInputAction: TextInputAction.next,
+                                      autocorrect: false,
+                                      validator: (value) =>
+                                          value != null &&
+                                              RegExp(
+                                                r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                                              ).hasMatch(value.trim())
+                                          ? null
+                                          : 'Ingresa un correo válido.',
+                                    ),
+                                    const SizedBox(height: 16),
+                                    TextFormField(
+                                      controller: _password,
+                                      enabled: !busy,
+                                      obscureText: _hidePassword,
+                                      autofillHints: const [
+                                        AutofillHints.password,
+                                      ],
+                                      autocorrect: false,
+                                      enableSuggestions: false,
+                                      decoration: InputDecoration(
+                                        labelText: 'Contraseña',
+                                        border: const OutlineInputBorder(),
+                                        suffixIcon: IconButton(
+                                          tooltip: _hidePassword
+                                              ? 'Mostrar contraseña'
+                                              : 'Ocultar contraseña',
+                                          onPressed: () => setState(
+                                            () =>
+                                                _hidePassword = !_hidePassword,
+                                          ),
+                                          icon: Icon(
+                                            _hidePassword
+                                                ? Icons.visibility
+                                                : Icons.visibility_off,
+                                          ),
+                                        ),
+                                      ),
+                                      textInputAction: TextInputAction.done,
+                                      onFieldSubmitted: (_) => _login(),
+                                      validator: (value) =>
+                                          value == null || value.isEmpty
+                                          ? 'Ingresa tu contraseña.'
+                                          : null,
+                                    ),
+                                    if (error != null) ...[
+                                      const SizedBox(height: 16),
+                                      Semantics(
+                                        liveRegion: true,
+                                        child: Text(
+                                          error,
+                                          style: TextStyle(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .error,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 24),
+                                    FilledButton(
+                                      onPressed: busy ? null : _login,
+                                      child: busy
+                                          ? const SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Text('Ingresar'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

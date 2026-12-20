@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/network/app_metrics.dart';
+import '../../../widgets/brand_loader.dart';
 import '../../auth/domain/login_logo.dart';
 import '../domain/home.dart';
 import '../domain/store.dart';
@@ -25,7 +27,15 @@ class StoreHome extends StatefulWidget {
 
 class _StoreHomeState extends State<StoreHome> {
   final _products = GlobalKey();
-  late final Future<Uint8List?>? logo = context.read<LoginLogo?>()?.load();
+  late final Future<Uint8List?>? logo;
+
+  @override
+  void initState() {
+    super.initState();
+    // Start the logo request alongside the home sections.
+    logo = context.read<LoginLogo?>()?.load().onError((_, _) => null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final catalog = widget.links
@@ -37,10 +47,26 @@ class _StoreHomeState extends State<StoreHome> {
       height: 1.18,
     );
     return ChangeNotifierProvider(
-      create: (c) => HomeViewModel(c.read<HomeRepository>())..refresh(),
+      create: (c) {
+        final model = HomeViewModel(c.read<HomeRepository>());
+        final metrics = c.read<AppMetrics?>();
+        metrics?.observeScreen(
+          'home',
+          model,
+          () => model.content != null || model.failed,
+        );
+        metrics?.observeScreen(
+          'homeProducts',
+          model,
+          () =>
+              (model.content != null && !model.loadingProducts) || model.failed,
+        );
+        return model..refresh();
+      },
       child: Consumer<HomeViewModel>(
         builder: (context, vm, _) {
           final data = vm.content;
+          if (data == null && !vm.failed) return const BrandLoader();
           return RefreshIndicator(
             onRefresh: vm.refresh,
             child: SingleChildScrollView(
@@ -94,12 +120,10 @@ class _StoreHomeState extends State<StoreHome> {
                             'No se pudo cargar Inicio. Reintentar',
                           ),
                         ),
-                      if (data == null && !vm.failed)
-                        const LinearProgressIndicator(),
                       if (data != null) ...[
                         if (data.banners.isNotEmpty)
                           HomeCarousel(
-                            key: ObjectKey(data),
+                            key: ValueKey(data.banners.first.image),
                             banners: data.banners,
                             select: widget.select,
                           ),
@@ -187,11 +211,14 @@ class _StoreHomeState extends State<StoreHome> {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              FeaturedGrid(
-                                key: ValueKey(vm.selected),
-                                products: vm.visible,
-                                details: widget.details,
-                              ),
+                              if (vm.loadingProducts)
+                                const LinearProgressIndicator()
+                              else
+                                FeaturedGrid(
+                                  key: ValueKey(vm.selected),
+                                  products: vm.visible,
+                                  details: widget.details,
+                                ),
                               if (catalog != null)
                                 Center(
                                   child: FilledButton(

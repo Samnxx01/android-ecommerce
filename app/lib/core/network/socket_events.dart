@@ -32,7 +32,12 @@ class SocketEvents {
         ]) {
           connection.on(event, invalidate);
         }
-        connection.onConnect(invalidate);
+        // The initial subscription already triggers the menu request.
+        var connectedBefore = false;
+        connection.onConnect((_) {
+          if (connectedBefore) invalidate(null);
+          connectedBefore = true;
+        });
         connection.onDisconnect((reason) {
           if (reason == 'io server disconnect') invalidate(null);
         });

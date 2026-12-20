@@ -1,8 +1,10 @@
+import 'package:app/core/network/app_metrics.dart';
 import 'package:app/features/menu/data/public_menu_repository.dart';
 import 'package:app/features/menu/presentation/public_home.dart';
 import 'package:app/main.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   test('guests see home first and no admin or login links', () {
@@ -39,8 +41,52 @@ void main() {
     expect(items.single.uri?.path, '/tienda');
   });
 
+  testWidgets('New Relic records login and back once per navigation', (
+    tester,
+  ) async {
+    const channel = MethodChannel('newrelic_mobile');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final events = <(String, String, String)>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'recordBreadcrumb' &&
+          call.arguments['name'] == 'navigation') {
+        final attributes = call.arguments['eventAttributes'] as Map;
+        events.add((
+          attributes['methodType'] as String,
+          attributes['from'] as String,
+          attributes['to'] as String,
+        ));
+      }
+      return true;
+    });
+    final metrics = AppMetrics(startAgent: (_) async {});
+    expect(metrics.navigationObserver, isNull);
+    final original = FlutterError.onError;
+    try {
+      await metrics.start(
+        AppMetrics.configFor(TargetPlatform.android, android: 'test'),
+      );
+    } finally {
+      FlutterError.onError = original;
+    }
+    await tester.pumpWidget(
+      MyApp(metrics: metrics, apiBaseUrl: 'https://api.example.org'),
+    );
+    await tester.tap(find.text('Iniciar sesión'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(events, [
+      ('didPush', '/', '/'),
+      ('didPush', '/', '/login'),
+      ('didPop', '/login', '/'),
+    ]);
+  });
+
   testWidgets('Login validates input before calling the API', (tester) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const MyApp(apiBaseUrl: 'https://api.example.org'));
     expect(find.byType(PublicHome), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
     expect(find.text('Explorar'), findsOneWidget);

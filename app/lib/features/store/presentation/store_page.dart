@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/network/app_metrics.dart';
 import 'store_home.dart';
 import 'contact_map.dart';
 import 'product_catalog.dart';
@@ -44,9 +45,27 @@ class StorePage extends StatelessWidget {
     final business = normalized.endsWith('/modelo-negocio');
     final contact = normalized.endsWith('/contactanos');
     return ChangeNotifierProvider(
-      create: (c) =>
-          StoreViewModel(c.read<StoreRepository>(), catalog, business: business)
-            ..refresh(),
+      create: (c) {
+        final model = StoreViewModel(
+          c.read<StoreRepository>(),
+          catalog,
+          business: business,
+        );
+        c.read<AppMetrics?>()?.observeScreen(
+          catalog
+              ? 'products'
+              : business
+              ? 'business'
+              : contact
+              ? 'contact'
+              : 'company',
+          model,
+          () =>
+              model.failed ||
+              (catalog ? model.products != null : model.company != null),
+        );
+        return model..refresh();
+      },
       child: Consumer<StoreViewModel>(
         builder: (context, vm, _) {
           final company = vm.company;

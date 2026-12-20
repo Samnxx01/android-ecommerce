@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'core/network/app_metrics.dart';
+import 'core/network/backend.dart';
 import 'core/network/bearer_session.dart';
 import 'core/network/socket_events.dart';
 import 'env.dart' as env;
@@ -33,31 +38,70 @@ import 'features/store/data/store_repository_impl.dart';
 import 'features/menu/data/public_menu_repository.dart';
 import 'features/menu/presentation/public_home.dart';
 
-void main() => runApp(const MyApp());
+void main() {
+  final startup = Stopwatch()..start();
+  final metrics = AppMetrics();
+  runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+      await metrics.start(AppMetrics.mobileConfig);
+      metrics.firstFrame(startup);
+      runApp(MyApp(metrics: metrics));
+    },
+    metrics.reportError,
+    zoneSpecification: ZoneSpecification(print: metrics.onPrint),
+  );
+}
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.metrics, this.apiBaseUrl = env.apiBaseUrl});
+  final AppMetrics? metrics;
+  final String apiBaseUrl;
+
   @override
-  Widget build(BuildContext context) => MultiProvider(
+  Widget build(BuildContext context) {
+    final origin = backendOrigin(apiBaseUrl);
+    if (origin == null) {
+      return const MaterialApp(
+        home: Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'No se configuró el servidor de la tienda.'
+                  '\nRevisa API_BASE_URL en .env y vuelve a compilar.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return _configuredApp(origin);
+  }
+
+  Widget _configuredApp(String origin) => MultiProvider(
     providers: [
+      Provider<AppMetrics?>.value(value: metrics),
       Provider(
         create: (_) => BearerSession(),
         dispose: (_, session) => session.clear(),
       ),
       Provider(
         create: (_) {
-          if (Uri.parse(env.apiBaseUrl).scheme != 'https') {
-            throw ArgumentError('La API requiere HTTPS.');
-          }
-          return Dio(
+          final client = Dio(
             BaseOptions(
-              baseUrl: env.apiBaseUrl,
+              baseUrl: origin,
               followRedirects: false,
               connectTimeout: const Duration(seconds: 20),
               receiveTimeout: const Duration(seconds: 30),
               headers: {'Accept': 'application/json'},
             ),
           );
+          if (metrics != null) client.interceptors.add(metrics!);
+          return client;
         },
         dispose: (_, client) => client.close(force: true),
       ),
@@ -65,7 +109,7 @@ class MyApp extends StatelessWidget {
       ChangeNotifierProvider(
         create: (c) => PaletteViewModel(c.read<PaletteRepository>())..refresh(),
       ),
-      Provider(create: (_) => WebSession(env.apiBaseUrl)),
+      Provider(create: (c) => WebSession(c.read<Dio>().options.baseUrl)),
       Provider<AdminRepository>(
         create: (c) =>
             AdminRepositoryImpl(c.read<Dio>(), c.read<BearerSession>()),
@@ -77,7 +121,12 @@ class MyApp extends StatelessWidget {
         create: (c) =>
             HomeRepositoryImpl(c.read<Dio>(), c.read<StoreRepository>()),
       ),
-      Provider<LoginLogo>(create: (c) => RemoteLoginLogo(c.read<Dio>())),
+      Provider<LoginLogo>(
+        create: (c) => RemoteLoginLogo(
+          c.read<Dio>(),
+          cacheDuration: const Duration(minutes: 5),
+        ),
+      ),
       ChangeNotifierProvider(
         create: (c) => AuthViewModel(
           AuthRepositoryImpl(
@@ -92,7 +141,8 @@ class MyApp extends StatelessWidget {
     ],
     child: Consumer<PaletteViewModel>(
       builder: (_, model, home) => MaterialApp(
-        title: 'MABS',
+        title: 'MABS by Gabs',
+        navigatorObservers: [?metrics?.navigationObserver],
         theme: AppTheme.fromPalette(model.palette),
         home: home,
       ),
@@ -134,7 +184,10 @@ class _SessionGate extends StatelessWidget {
               ? null
               : () {
                   Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: '/login'),
+                      builder: (_) => const LoginPage(),
+                    ),
                   );
                 },
         ),
@@ -144,8 +197,8 @@ class _SessionGate extends StatelessWidget {
       key: ObjectKey(user),
       create: (c) {
         final session = c.read<BearerSession>();
-        final events = SocketEvents(Uri.parse(env.apiBaseUrl).origin, session);
-        return MenuViewModel(
+        final events = SocketEvents(c.read<Dio>().options.baseUrl, session);
+        final menu = MenuViewModel(
           WatchMenu(
             MenuRepositoryImpl(
               MenuRemote(c.read<Dio>(), session),
@@ -154,6 +207,12 @@ class _SessionGate extends StatelessWidget {
           ),
           auth.logout,
         );
+        c.read<AppMetrics?>()?.observeScreen(
+          'adminMenu',
+          menu,
+          () => menu.items != null || menu.failed,
+        );
+        return menu;
       },
       child: SessionWorkspace(email: user.email, logout: auth.logout),
     );

@@ -73,6 +73,25 @@ void main() {
     vm.dispose();
     client.close(force: true);
   });
+  test(
+    'a new visitor can open an empty cart and create it on first add',
+    () async {
+      final empty = CartDto.parse({'items': [], 'total': 0, 'moneda': 'COP'});
+      expect(empty.lines, isEmpty);
+      expect(empty.canCheckout, isFalse);
+      await remote.add(empty.id, 'product', 1, null);
+      expect(requests.single.path, '/api/carrito/items');
+      expect(
+        () => CartDto.parse({
+          'items': [
+            {'iud': 'line', 'cantidad': 1},
+          ],
+        }),
+        throwsA(CartFailure.unavailable),
+      );
+    },
+  );
+
   test('session identifier is scoped and guest calls have no bearer', () async {
     final guest = CartRemote(client, null);
     await guest.fetch();

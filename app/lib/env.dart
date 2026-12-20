@@ -1,8 +1,8 @@
 // Solo valores públicos. Ejecutar con --dart-define-from-file=.env
-const apiBaseUrl = String.fromEnvironment(
-  'API_BASE_URL',
-  defaultValue: 'https://api-azure.mabsbygabs.com',
-);
+const newRelicAndroidToken = String.fromEnvironment('NEW_RELIC_ANDROID_TOKEN');
+const newRelicIosToken = String.fromEnvironment('NEW_RELIC_IOS_TOKEN');
+
+const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
 const turnstileBaseUrl = String.fromEnvironment(
   'TURNSTILE_BASE_URL',

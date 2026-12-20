@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../widgets/brand_loader.dart';
 import '../domain/menu.dart';
 import 'menu_view_model.dart';
 
@@ -34,8 +35,9 @@ class SessionMenu extends StatelessWidget {
   Widget tile(BuildContext context, MenuItemRoute item) {
     if (item.children.isEmpty) {
       return ListTile(
+        leading: const Icon(Icons.description_outlined, size: 20),
         title: Text(item.name),
-        trailing: const Icon(Icons.open_in_new),
+        trailing: const Icon(Icons.chevron_right),
         onTap: () => open(context, item),
       );
     }
@@ -150,7 +152,7 @@ class SessionMenu extends StatelessWidget {
     final vm = context.watch<MenuViewModel>();
     final items = vm.items;
     if (items == null && !vm.failed) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: BrandLoader());
     }
     if (items == null || items.isEmpty) {
       return Center(
