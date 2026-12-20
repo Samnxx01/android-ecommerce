@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">MABS by Gabs</string>
+    <color name="launch_surface">#FFF8FB</color>
+</resources>

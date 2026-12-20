@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 52% of Android's 288dp canvas keeps the complete signature inside the mask. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="24%">
+    <bitmap android:src="@drawable/mabs_wordmark"
+        android:filter="true"
+        android:gravity="fill" />
+</inset>
