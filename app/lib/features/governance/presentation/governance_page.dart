@@ -29,12 +29,13 @@ class GovernancePage extends StatelessWidget {
       path,
       validate,
     )..load(),
-    child: _Body(title, back),
+    child: _Body(title, back, path),
   );
 }
 
 class _Body extends StatefulWidget {
-  const _Body(this.title, this.back);
+  const _Body(this.title, this.back, this.path);
+  final String path;
   final String title;
   final VoidCallback back;
 
@@ -55,11 +56,122 @@ class _BodyState extends State<_Body> {
     }
   }
 
+  Widget _globalForm(GovernanceViewModel vm, Panel? panel) {
+    final row = panel?.rows.firstOrNull;
+    final targets = panel?.targets ?? const <Choice>[];
+    final canEdit =
+        row != null &&
+        row.actions.contains(Operation.updateTenant) &&
+        panel!.allowed.contains(Operation.updateTenant);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title),
+        leading: BackButton(onPressed: widget.back),
+        actions: [
+          IconButton(
+            tooltip: 'Actualizar',
+            onPressed: vm.busy ? null : () => vm.load(),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (targets.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: DropdownButtonFormField<String>(
+                      key: ObjectKey(panel),
+                      initialValue: row?.id,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Tenant global',
+                      ),
+                      items: [
+                        for (final target in targets)
+                          DropdownMenuItem(
+                            value: target.id,
+                            child: Text(
+                              target.label,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: vm.busy
+                          ? null
+                          : (id) {
+                              if (id != null && id != vm.tenant) {
+                                vm.load(selected: id);
+                              }
+                            },
+                    ),
+                  ),
+                Expanded(
+                  child: canEdit
+                      ? GovernanceEditor(
+                          key: ObjectKey(row),
+                          action: Operation.updateTenant,
+                          row: row,
+                          tenant: null,
+                          panel: panel,
+                          error: vm.error,
+                          busy: vm.busy,
+                          onSubmit: submit,
+                          onCancel: widget.back,
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.all(20),
+                          children: [
+                            if (vm.busy)
+                              const LinearProgressIndicator()
+                            else if (vm.error != null) ...[
+                              Text(vm.error!),
+                              TextButton(
+                                onPressed: () => vm.load(),
+                                child: const Text('Reintentar'),
+                              ),
+                            ] else if (row == null)
+                              Text(
+                                targets.isEmpty
+                                    ? 'Tu sesión no tiene un tenant global disponible para actualizar.'
+                                    : 'Selecciona el tenant global que quieres actualizar.',
+                              )
+                            else ...[
+                              Text(
+                                row.title,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const Text('Solo lectura'),
+                              for (final field in row.fields.entries)
+                                ListTile(
+                                  title: Text(field.key),
+                                  subtitle: Text(field.value),
+                                ),
+                            ],
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<GovernanceViewModel>();
     final theme = Theme.of(context);
     final panel = vm.panel;
+    if (vm.section == Section.updateTg) {
+      return _globalForm(vm, panel);
+    }
     final current = editing;
     final options = vm.tenants;
     final rows = vm.filtered;
@@ -72,6 +184,7 @@ class _BodyState extends State<_Body> {
         section == Section.rules &&
         panel != null &&
         panel.allowed.contains(Operation.createRule) &&
+        section.displays(Operation.createRule, widget.title, widget.path) &&
         panel.methods.isNotEmpty &&
         panel.views.isNotEmpty;
     void cancel() => setState(() => editing = null);
@@ -216,7 +329,9 @@ class _BodyState extends State<_Body> {
                       }
                       final row = rows[index - 1];
                       final actions = row.actions.where(
-                        panel!.allowed.contains,
+                        (action) =>
+                            panel!.allowed.contains(action) &&
+                            section.displays(action, widget.title, widget.path),
                       );
                       return Card.filled(
                         key: ObjectKey(row),

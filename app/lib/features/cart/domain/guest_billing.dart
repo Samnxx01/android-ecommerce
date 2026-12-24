@@ -6,7 +6,9 @@ typedef BillingCatalog = ({
 });
 
 class BillingDocument {
-  const BillingDocument(this.code, this.name, {
+  const BillingDocument(
+    this.code,
+    this.name, {
     this.min = 1,
     this.max = 30,
     this.numeric = false,
@@ -17,12 +19,15 @@ class BillingDocument {
   final int min, max;
   final bool numeric;
 
-  bool get company => code == '31' || '$code $name'.toUpperCase().contains('NIT');
+  bool get company =>
+      code == '31' || '$code $name'.toUpperCase().contains('NIT');
 
   String? validate(String value) {
     final pattern = numeric ? RegExp(r'^\d+$') : RegExp(r'^[A-Za-z0-9]+$');
     if (value.length < min || value.length > max || !pattern.hasMatch(value)) {
-      if (description.isNotEmpty) return 'El documento debe tener $description.';
+      if (description.isNotEmpty) {
+        return 'El documento debe tener $description.';
+      }
       return 'Usa de $min a $max ${numeric ? "dígitos" : "letras o números"}.';
     }
     return null;

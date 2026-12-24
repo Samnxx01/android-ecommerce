@@ -39,7 +39,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (editing || submitted || busy) return;
     editing = true;
     try {
-      final value = await DatosFacturacionInvitadoModal.show(context, billingModel);
+      final value = await DatosFacturacionInvitadoModal.show(
+        context,
+        billingModel,
+      );
       if (mounted && value != null) {
         setState(() {
           billing = value;
@@ -152,12 +155,17 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Datos de facturación', style: Theme.of(context).textTheme.titleMedium),
+                            Text(
+                              'Datos de facturación',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
                             const SizedBox(height: 8),
                             Text(details.name),
                             Text(details.email),
                             Text(details.address),
-                            Text('${details.city.name}, ${details.department.name}'),
+                            Text(
+                              '${details.city.name}, ${details.department.name}',
+                            ),
                           ],
                         ),
                       ),
@@ -165,43 +173,44 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   OutlinedButton.icon(
                     onPressed: busy ? null : editBilling,
                     icon: const Icon(Icons.receipt_long_outlined),
-                    label: Text(billing == null ? 'Completar facturación' : 'Editar facturación'),
+                    label: Text(
+                      billing == null
+                          ? 'Completar facturación'
+                          : 'Editar facturación',
+                    ),
                   ),
                 ],
-                  const SizedBox(height: 20),
-                  if (error != null)
-                    Text(
-                      error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                const SizedBox(height: 20),
+                if (error != null)
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
-                  if (result != null)
-                    Text(
-                      result!,
-                      style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                if (result != null)
+                  Text(result!, style: Theme.of(context).textTheme.titleMedium),
+                if (busy)
+                  const LinearProgressIndicator()
+                else if (!submitted)
+                  FilledButton(
+                    onPressed: billing == null || cart.total == null
+                        ? null
+                        : pay,
+                    child: const Text('Pagar con Wompi'),
+                  )
+                else ...[
+                  if (reference != null)
+                    OutlinedButton(
+                      onPressed: checkStatus,
+                      child: const Text('Consultar estado del pago'),
                     ),
-                  if (busy)
-                    const LinearProgressIndicator()
-                  else if (!submitted)
-                    FilledButton(
-                      onPressed: billing == null || cart.total == null
-                          ? null
-                          : pay,
-                      child: const Text('Pagar con Wompi'),
-                    )
-                  else ...[
-                    if (reference != null)
-                      OutlinedButton(
-                        onPressed: checkStatus,
-                        child: const Text('Consultar estado del pago'),
-                      ),
-                    TextButton(
-                      onPressed: close,
-                      child: const Text('Volver al carrito'),
-                    ),
-                  ],
+                  TextButton(
+                    onPressed: close,
+                    child: const Text('Volver al carrito'),
+                  ),
                 ],
+              ],
             ),
           ),
         ),

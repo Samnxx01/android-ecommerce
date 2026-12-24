@@ -47,11 +47,7 @@ class CheckoutRemote implements CheckoutRepository {
   }
 
   @override
-  Future<Payment> start(
-    Cart cart,
-    GuestBilling billing,
-    String? token,
-  ) async {
+  Future<Payment> start(Cart cart, GuestBilling billing, String? token) async {
     if (!cart.canCheckout || cart.total == null || cart.total! <= 0) {
       throw CartFailure.rejected;
     }
@@ -93,7 +89,10 @@ class CheckoutRemote implements CheckoutRepository {
   }
 
   @override
-  late final GuestBillingRepository billing = GuestBillingRemote(client, session);
+  late final GuestBillingRepository billing = GuestBillingRemote(
+    client,
+    session,
+  );
 
   @override
   Future<String> status(String cartId, String reference) async {

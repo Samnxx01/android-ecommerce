@@ -19,6 +19,15 @@ import 'features/auth/presentation/auth_view_model.dart';
 import 'features/auth/presentation/login_page.dart';
 import 'features/menu/data/menu_repository_impl.dart';
 import 'features/menu/domain/menu.dart';
+import 'features/menu/domain/native_route.dart';
+import 'features/auth/domain/recovery.dart';
+import 'features/auth/data/recovery_remote.dart';
+import 'features/auth/presentation/recovery_page.dart';
+import 'features/admin/domain/office.dart';
+import 'features/admin/data/office_remote.dart';
+import 'features/admin/presentation/office_page.dart';
+import 'features/cart/data/guest_billing_remote.dart';
+import 'features/cart/domain/guest_billing.dart';
 import 'features/menu/presentation/menu_view_model.dart';
 import 'features/menu/presentation/session_menu.dart';
 import 'theme/app_theme.dart';
@@ -116,6 +125,20 @@ class MyApp extends StatelessWidget {
         create: (c) => PaletteViewModel(c.read<PaletteRepository>())..refresh(),
       ),
       Provider(create: (c) => WebSession(c.read<Dio>().options.baseUrl)),
+      Provider<GuestBillingRepository>(
+        create: (c) => GuestBillingRemote(c.read<Dio>(), null),
+      ),
+      Provider<RecoveryRepository>(
+        create: (c) => RecoveryRemote(
+          c.read<Dio>(),
+          AuthRemote(c.read<Dio>(), c.read<BearerSession>()).turnstileSiteKey,
+        ),
+      ),
+      Provider<OfficeRepository>(
+        create: (c) => OfficeRemote(
+          GovernanceRemote(c.read<Dio>(), c.read<BearerSession>()),
+        ),
+      ),
       Provider<GovernanceRepository>(
         create: (c) => GovernanceRepositoryImpl(
           GovernanceRemote(c.read<Dio>(), c.read<BearerSession>()),
@@ -312,6 +335,7 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
       );
     }
     final uri = initialUri;
+    Uri? storeUri;
     bool cart = false;
     if (uri != null) {
       final menu = context.watch<MenuViewModel>();
@@ -338,9 +362,29 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
           ),
         );
       }
-      final publicPath = uri.path.toLowerCase().replaceFirst(RegExp(r'/$'), '');
-      cart = active.component == 'Carrito' || publicPath == '/carrito';
-      final module = AdminModule.resolve(active.component);
+      final destination = NativeRoute.resolve(active);
+      cart = destination.page == ServicePage.cart;
+      storeUri = destination.store;
+      if (destination.page == ServicePage.recovery) {
+        return RecoveryPage(key: ValueKey(uri), back: modules);
+      }
+      final office = switch (destination.page) {
+        ServicePage.thirdParties => OfficeModule.thirdParties,
+        ServicePage.business => OfficeModule.business,
+        ServicePage.invoice => OfficeModule.invoice,
+        _ => null,
+      };
+      if (office != null) {
+        return OfficePage(
+          key: ValueKey((uri, office)),
+          module: office,
+          path: uri.path,
+          title: active.name,
+          back: modules,
+          validate: () => validate(context),
+        );
+      }
+      final module = destination.admin;
       if (module != null) {
         if (module == AdminModule.dashboard && users) {
           return AdminPage(
@@ -371,14 +415,8 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
           expire: () => validate(context),
         );
       }
-      if (!cart &&
-          publicPath != '/tienda' &&
-          !publicPath.startsWith('/public/render/')) {
-        final section = Section.resolve(
-          active.component,
-          uri.path,
-          active.name,
-        );
+      if (!cart && storeUri == null) {
+        final section = destination.section;
         if (section != null) {
           return GovernancePage(
             key: ValueKey((uri, section)),
@@ -422,7 +460,11 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
       key: ValueKey(uri),
       create: (c) =>
           MenuViewModel(WatchMenu(PublicMenuRepository(c.read<Dio>())), () {}),
-      child: PublicHome(initialUri: uri, onModules: modules, openCart: cart),
+      child: PublicHome(
+        initialUri: storeUri ?? uri,
+        onModules: modules,
+        openCart: cart,
+      ),
     );
   }
 }

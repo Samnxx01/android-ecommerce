@@ -43,7 +43,9 @@ class _Billing extends Fake implements GuestBillingRepository {
   @override
   Future<BillingCatalog> catalog() async => (
     documents: [const BillingDocument('CC', 'Cédula')],
-    departments: [(location: (id:'d', name:'Huila'), cities: [(id:'n', name:'Neiva')])],
+    departments: [
+      (location: (id: 'd', name: 'Huila'), cities: [(id: 'n', name: 'Neiva')]),
+    ],
   );
 }
 

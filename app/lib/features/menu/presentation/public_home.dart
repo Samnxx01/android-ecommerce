@@ -7,6 +7,8 @@ import '../../cart/presentation/cart_view_model.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/menu.dart';
+import '../domain/native_route.dart';
+import '../../auth/presentation/recovery_page.dart';
 import 'menu_view_model.dart';
 import '../../store/presentation/store_page.dart';
 
@@ -78,6 +80,10 @@ class _PublicHomeState extends State<PublicHome> {
 
   void select(Uri target) {
     final uri = normalize(target);
+    if (uri.path == '/public/render/recuperar-contrasena') {
+      RecoveryPage.open(context);
+      return;
+    }
     if (isCart(uri)) {
       showCart();
       return;
@@ -134,7 +140,13 @@ class _PublicHomeState extends State<PublicHome> {
     final items = <MenuItemRoute>[
       for (final item in vm.items ?? const <MenuItemRoute>[])
         if (item.uri case final uri?)
-          if (StorePage.supports(normalize(uri)) || isCart(normalize(uri)))
+          if (NativeRoute.resolve(item).page == ServicePage.recovery)
+            MenuItemRoute(
+              item.name,
+              uri.replace(path: "/public/render/recuperar-contrasena"),
+              const [],
+            )
+          else if (StorePage.supports(normalize(uri)) || isCart(normalize(uri)))
             MenuItemRoute(item.name, normalize(uri), const []),
     ];
     final home = Uri.https('mabsbygabs.com', '/public/render/home');

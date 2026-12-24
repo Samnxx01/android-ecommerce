@@ -5,6 +5,7 @@ enum Section {
   rules,
   rulesSa,
   tenants,
+  updateTg,
   buttons,
   catalog,
   corporate,
@@ -24,6 +25,26 @@ enum Section {
     rulesSa => true,
     _ => false,
   };
+
+  // A dedicated form narrows the actions granted by the server.
+  bool displays(Operation operation, String title, String path) {
+    if (this != rules) return true;
+    for (final raw in [path.split('/').last, title]) {
+      final value = raw.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+      if (value.startsWith('listar')) return false;
+      if (value.startsWith('crear')) return operation == Operation.createRule;
+      if (value.startsWith('actualizar')) {
+        return operation == Operation.editRule;
+      }
+      if (value.startsWith('desactivar')) {
+        return operation == Operation.disableRule;
+      }
+      if (value.startsWith('eliminar')) {
+        return operation == Operation.deleteRule;
+      }
+    }
+    return true;
+  }
 
   // Only dispatch to known capabilities. Never execute URLs from the menu.
   static Section? resolve(String component, String path, String title) {
@@ -49,6 +70,16 @@ enum Section {
     }
     if (parts.contains('herencia-sa')) return inheritanceSa;
     if (parts.contains('herencia-tg')) return inheritanceTg;
+    const tgForms = {
+      'tenantglobalactualizarpropioform',
+      'tenantglobalactualizarpropioembeddedform',
+      'tenantglobalactualizarpropio',
+      'gobernanzaformtenantglobalactualizar',
+      'actualizartenanttg',
+    };
+    if ([view, parts.lastOrNull ?? '', title].map(key).any(tgForms.contains)) {
+      return updateTg;
+    }
     for (final value in [parts.lastOrNull ?? '', view, title]) {
       final result = switch (key(value)) {
         'herenciasgeneralsa' ||
@@ -68,6 +99,13 @@ enum Section {
         'marcopermisosafiliado' => affiliates,
         'herenciaglobalregla' || 'herenciaglobal' => globalAssignment,
         'reglastenantsuperadmin' || 'reglasdios' || 'reglassa' => rulesSa,
+        'crearreglastg' ||
+        'listarreglastg' ||
+        'actualizartg' ||
+        'desactivartg' ||
+        'actualizarreglastg' ||
+        'eliminarreglastg' ||
+        'desactivarreglastg' ||
         'reglastgpanel' ||
         'reglaslistartenantform' ||
         'reglastenant' ||
@@ -80,15 +118,10 @@ enum Section {
         'crearreglas' ||
         'listarreglas' ||
         'desactivarreglas' => rules,
-        'gobernanzaformtenantglobalactualizar' ||
-        'tenantglobalactualizarpropioform' ||
-        'tenantglobalactualizarpropioembeddedform' ||
         'tenantactualizarglobalform' ||
-        'actualizartenanttg' ||
         'tenantglobal' ||
         'listadotenantglobales' ||
-        'contenedortenant' ||
-        'tenantglobalactualizarpropio' => tenants,
+        'contenedortenant' => tenants,
         'botonesalcance' || 'alcancebotones' || 'botonesgobernanza' => buttons,
         'catalogotenant' ||
         'parametrizacioncatologtenant' ||
@@ -167,12 +200,13 @@ class Panel {
     this.rows, {
     this.views = const [],
     this.methods = const [],
+    this.targets = const [],
     this.options = const {},
     this.allowed = const {},
   });
   final Set<Operation> allowed;
   final List<RecordItem> rows;
-  final List<Choice> views, methods;
+  final List<Choice> views, methods, targets;
   final Map<String, List<Choice>> options;
 }
 
@@ -237,6 +271,19 @@ class ApplyChange {
 
       if (!valid(edit.views, panel.views) ||
           !valid(edit.methods, panel.methods)) {
+        throw GovernanceFailure.invalid;
+      }
+    }
+    if (scope.section == Section.updateTg) {
+      if (edit.action != Operation.updateTenant ||
+          scope.tenant != row.id ||
+          !panel.targets.any((target) => target.id == row.id)) {
+        throw GovernanceFailure.denied;
+      }
+      if (edit.fields.isEmpty && edit.methods.isEmpty) {
+        throw GovernanceFailure.invalid;
+      }
+      if (edit.methods.any((id) => !panel.methods.any((m) => m.id == id))) {
         throw GovernanceFailure.invalid;
       }
     }

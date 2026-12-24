@@ -97,8 +97,16 @@ class _GovernanceEditorState extends State<GovernanceEditor> {
         action == Operation.updateTenant ||
         action == Operation.updateProfile ||
         action == Operation.editRoute;
+    final tenantActions =
+        action == Operation.updateTenant && widget.panel.methods.isNotEmpty;
+    final actionsChanged =
+        tenantActions &&
+        (methods.length != row.methods.length ||
+            !methods.containsAll(row.methods));
     final valid = permissions
         ? views.isNotEmpty && methods.isNotEmpty
+        : actionsChanged
+        ? methods.isNotEmpty
         : !fields || changes.isNotEmpty && changes['razon_social'] != '';
     final destructive =
         action == Operation.deleteRule || action == Operation.deleteSa;
@@ -166,6 +174,10 @@ class _GovernanceEditorState extends State<GovernanceEditor> {
                         onChanged: (v) => change(field.key, v),
                       ),
               ),
+        if (tenantActions && (!confirm || actionsChanged))
+          choices('Acciones de usuario', widget.panel.methods, methods),
+        if (actionsChanged && methods.isEmpty)
+          const Text('Selecciona al menos una acción de usuario.'),
         if (confirm) ...[
           const Divider(height: 30),
           Text(
@@ -200,7 +212,9 @@ class _GovernanceEditorState extends State<GovernanceEditor> {
                         action,
                         row,
                         views: views.toList(),
-                        methods: methods.toList(),
+                        methods: permissions || actionsChanged
+                            ? methods.toList()
+                            : const [],
                         fields: Map.of(changes),
                       ),
                     );

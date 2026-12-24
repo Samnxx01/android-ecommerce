@@ -7,9 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const cart = Cart('c1', [CartLine('line', 'Labial', 1, 12000)], 'COP', 12000);
-  const billing = GuestBilling(documentType: '13', number: '12345678', name: 'Ana',
-    email: 'guest@example.org', phone: '3000000000', address: 'Calle 1',
-    department: (id:'dep', name:'Huila'), city: (id:'city', name:'Neiva'));
+  const billing = GuestBilling(
+    documentType: '13',
+    number: '12345678',
+    name: 'Ana',
+    email: 'guest@example.org',
+    phone: '3000000000',
+    address: 'Calle 1',
+    department: (id: 'dep', name: 'Huila'),
+    city: (id: 'city', name: 'Neiva'),
+  );
   late CheckoutRemote repository;
   late List<RequestOptions> calls;
   late String url;
@@ -42,11 +49,22 @@ void main() {
                 ],
               },
             },
-            '/api/terceros/buscar' => {'requiereVerificacion':true, 'correoEnmascarado':'a***@example.org'},
-            '/api/terceros/verificacion/solicitar' => {'correoEnmascarado':'a***@example.org'},
+            '/api/terceros/buscar' => {
+              'requiereVerificacion': true,
+              'correoEnmascarado': 'a***@example.org',
+            },
+            '/api/terceros/verificacion/solicitar' => {
+              'correoEnmascarado': 'a***@example.org',
+            },
             '/api/terceros/verificacion/validar' => {
-              'encontrado':true, 'edicionIdentidadBloqueada':true,
-              'data': {'tipoDocumento':'13', 'numeroDocumento':'12345678','iud':'customer-1','nombreCompleto':'Ana'},
+              'encontrado': true,
+              'edicionIdentidadBloqueada': true,
+              'data': {
+                'tipoDocumento': '13',
+                'numeroDocumento': '12345678',
+                'iud': 'customer-1',
+                'nombreCompleto': 'Ana',
+              },
             },
             '/api/carrito/c1/checkout' => {
               'carrito': {'total': total},
@@ -74,12 +92,23 @@ void main() {
       expect(await repository.billing.account(), isNull);
       final payment = await repository.start(cart, billing, 'challenge');
       expect(payment.url.toString(), url);
-      expect(calls[1].data, {'datosFacturacion': {
-        'tipoDocumento':'13','numeroDocumento':'12345678','tipoPersona':'NATURAL',
-        'nombreCompleto':'Ana','email':'guest@example.org','telefono':'3000000000',
-        'direccion':'Calle 1','departamentoId':'dep','departamento':'Huila',
-        'ciudadId':'city','ciudad':'Neiva','pais':'CO','esTerceroAlterno':false,
-      }});
+      expect(calls[1].data, {
+        'datosFacturacion': {
+          'tipoDocumento': '13',
+          'numeroDocumento': '12345678',
+          'tipoPersona': 'NATURAL',
+          'nombreCompleto': 'Ana',
+          'email': 'guest@example.org',
+          'telefono': '3000000000',
+          'direccion': 'Calle 1',
+          'departamentoId': 'dep',
+          'departamento': 'Huila',
+          'ciudadId': 'city',
+          'ciudad': 'Neiva',
+          'pais': 'CO',
+          'esTerceroAlterno': false,
+        },
+      });
       expect(calls[2].data['turnstileToken'], 'challenge');
       expect(await repository.status('c1', payment.reference), 'Pago aprobado');
       expect(calls.last.path, '/api/carrito/c1/pago/estado');
@@ -94,14 +123,22 @@ void main() {
   test('guest identity uses public endpoints before checkout', () async {
     final api = repository.billing;
     expect((await api.lookup(billing.number)).required, isTrue);
-    expect(calls.single.queryParameters, {'numeroDocumento':billing.number});
+    expect(calls.single.queryParameters, {'numeroDocumento': billing.number});
     expect(await api.sendCode(billing.number), 'a***@example.org');
-    expect(calls.last.data, {'numeroDocumento':billing.number});
-    final identity = await api.verify(billing.number,'012345');
-    expect(identity.locked,isTrue);
-    expect(identity.data.customerId,'customer-1');
-    expect(calls.last.data, {'numeroDocumento':billing.number,'codigo':'012345'});
-    expect(calls.every((c) => !c.headers.containsKey('Authorization') && !c.followRedirects), isTrue);
+    expect(calls.last.data, {'numeroDocumento': billing.number});
+    final identity = await api.verify(billing.number, '012345');
+    expect(identity.locked, isTrue);
+    expect(identity.data.customerId, 'customer-1');
+    expect(calls.last.data, {
+      'numeroDocumento': billing.number,
+      'codigo': '012345',
+    });
+    expect(
+      calls.every(
+        (c) => !c.headers.containsKey('Authorization') && !c.followRedirects,
+      ),
+      isTrue,
+    );
   });
   test('a changed total stops checkout before payment', () async {
     total++;

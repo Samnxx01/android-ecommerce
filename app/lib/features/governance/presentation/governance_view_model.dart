@@ -58,6 +58,9 @@ class GovernanceViewModel extends ChangeNotifier {
     query = '';
     notifyListeners();
     try {
+      if (section == Section.updateTg) {
+        tenant = selected ?? '';
+      }
       if (section.scoped) {
         if (selected == null) {
           final list = await repository.tenants(scope);
@@ -73,7 +76,11 @@ class GovernanceViewModel extends ChangeNotifier {
         if (tenant.isEmpty) return;
       }
       final data = await repository.read(scope);
-      if (version == _revision) panel = data;
+      if (version != _revision) return;
+      if (section == Section.updateTg) {
+        tenant = data.rows.firstOrNull?.id ?? '';
+      }
+      panel = data;
     } catch (e) {
       await _failure(e, version);
     } finally {
@@ -94,7 +101,7 @@ class GovernanceViewModel extends ChangeNotifier {
     try {
       await ApplyChange(repository)(scope, data, edit);
       if (version != _revision) return false;
-      await load();
+      await load(selected: section == Section.updateTg ? tenant : null);
       return true;
     } catch (e) {
       await _failure(e, version);

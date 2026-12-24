@@ -18,12 +18,28 @@ class GovernanceRemote {
     Map<String, dynamic>? query,
     Map<String, dynamic>? body,
     String? rule,
+  }) => requestPath(
+    scope.path,
+    endpoint,
+    method: method,
+    query: query,
+    body: body,
+    rule: rule,
+  );
+
+  Future<dynamic> requestPath(
+    String viewPath,
+    String endpoint, {
+    String method = 'GET',
+    Map<String, dynamic>? query,
+    Map<String, dynamic>? body,
+    String? rule,
   }) async {
     final options = session.options;
     options.method = method;
     options.headers!.addAll({
-      'x-mabs-vista': scope.path,
-      'x-mabs-frontend-path': scope.path,
+      'x-mabs-vista': viewPath,
+      'x-mabs-frontend-path': viewPath,
       'x-regla-id': ?rule,
     });
     try {
@@ -64,8 +80,8 @@ class GovernanceRepositoryImpl implements GovernanceRepository {
   static const _affiliates = '/api/config/marco-permisos-afiliado';
   static const _sa = '$_tenant/tipo/dios/sa/scope/jerarquia';
   static const _tenants = '$_tenant/tipo/listar/globales/contexto/roles';
-  static const _selects =
-      '/api/config/global/creacion/usu/tenant/global/selects';
+  static const _globalForms = '/api/config/global/creacion/usu/tenant/global';
+  static const _selects = '$_globalForms/selects';
   static const _brand = '/api/config/parametrizacion';
   static const _logos = '$_brand/listar/logos/coporativa';
   static const _routes = '/api/seguridad/rutas/listarRutas/admin';
@@ -132,6 +148,7 @@ class GovernanceRepositoryImpl implements GovernanceRepository {
       views: panel.views,
       methods: panel.methods,
       options: panel.options,
+      targets: panel.targets,
       allowed: Operation.values
           .where((action) => methods.contains(method(action)))
           .toSet(),
@@ -233,6 +250,20 @@ class GovernanceRepositoryImpl implements GovernanceRepository {
           for (final row in inactive)
             {...row, 'estado': false, 'puedeManipularDios': canEdit},
         ], {});
+      case Section.updateTg:
+        final catalog = GovernanceDto.data(await get(_selects));
+        final targets = GovernanceDto.globalTargets(catalog);
+        final selected = tenant.isEmpty && targets.length == 1
+            ? targets.single
+            : targets.where((t) => t.id == tenant).firstOrNull;
+        if (selected == null) {
+          if (tenant.isNotEmpty) throw GovernanceFailure.denied;
+          return Panel(const [], targets: targets);
+        }
+        final detail = GovernanceDto.data(
+          await get('$_globalForms/${_segment(selected.id)}/formulario'),
+        );
+        return GovernanceDto.globalForm(catalog, targets, selected, detail);
       case Section.tenants:
         final list = GovernanceDto.rows(await get(_tenants));
         final options = <String, List<Choice>>{};
@@ -408,10 +439,18 @@ class GovernanceRepositoryImpl implements GovernanceRepository {
           '$_tenant/tipo/$op/dios/reglas/jerarquia/roles/${_segment(tenant)}/${_segment(row.id)}',
         );
       case Operation.updateTenant:
+        if (selection.section == Section.updateTg && tenant != row.id) {
+          throw GovernanceFailure.denied;
+        }
         await send(
           'PUT',
           '/api/config/global/actualizar/tenant/global/${_segment(row.id)}',
-          body: edit.fields,
+          body: {
+            ...edit.fields,
+            if (selection.section == Section.updateTg &&
+                edit.methods.isNotEmpty)
+              'accionesUsu': edit.methods,
+          },
         );
       case Operation.editRoute:
         await send(

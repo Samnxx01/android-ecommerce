@@ -37,6 +37,7 @@ abstract final class GovernanceDto {
       'rol',
       'dominio',
       'tipo_tenant',
+      'tipo_acceso_apis',
     ]) {
       final v = text(value[key]);
       if (v.isNotEmpty) return v;
@@ -180,6 +181,91 @@ abstract final class GovernanceDto {
           },
         ),
     ], options: options);
+  }
+
+  static List<Choice> globalTargets(Map catalog) {
+    final actor = catalog['actor'];
+    if (actor is! Map) throw GovernanceFailure.invalid;
+    final own = id(actor['tenantGlobalId']);
+    final hierarchy = choices(catalog['tenantGlobalesDesdeJerarquiaCounters']);
+    final targets = hierarchy.isNotEmpty
+        ? hierarchy
+        : choices(catalog['tenantGlobalesRegistrados']);
+    if (own.isEmpty) return targets;
+    return [
+      targets.where((t) => t.id == own).firstOrNull ??
+          Choice(own, 'Mi tenant global'),
+    ];
+  }
+
+  static Panel globalForm(
+    Map catalog,
+    List<Choice> targets,
+    Choice selected,
+    Map detail,
+  ) {
+    if (id(detail) != selected.id) throw GovernanceFailure.invalid;
+    final labels = detail['labels'] is Map ? detail['labels'] as Map : const {};
+    final options = <String, List<Choice>>{};
+    final editable = <String, String>{};
+    final fields = <String, String>{};
+    final sources = {
+      'tipo_tenant': catalog['tiposTenant'],
+      'rolesMabs': catalog['rolesMabs'] ?? catalog['roles'],
+      'apisDominios': [
+        for (final key in ['dominios', 'dominiosScope'])
+          if (catalog[key] is List) ...(catalog[key] as List),
+      ],
+    };
+    for (final entry in sources.entries) {
+      final key = entry.key;
+      final current = id(detail[key]);
+      final values = choices(entry.value);
+      final label = text(labels[key]);
+      if (current.isNotEmpty) {
+        final match = values.where((c) => c.id == current).firstOrNull;
+        final currentLabel = label.isNotEmpty ? label : match?.label ?? current;
+        fields[GovernanceDto.labels[key]!] = currentLabel;
+        if (match == null && values.isNotEmpty) {
+          values.insert(0, Choice(current, currentLabel));
+        }
+      }
+      if (values.isNotEmpty) {
+        options[key] = values;
+        editable[key] = current;
+      }
+    }
+    final assigned = ids(detail['accionesUsu']);
+    final methods = choices(catalog['accionesCatalogo'] ?? catalog['acciones']);
+    for (final action in assigned) {
+      if (!methods.any((m) => m.id == action)) {
+        methods.add(Choice(action, action));
+      }
+    }
+    if (assigned.isNotEmpty) {
+      fields['Acciones de usuario'] = methods
+          .where((c) => assigned.contains(c.id))
+          .map((c) => c.label)
+          .join(', ');
+    }
+    return Panel(
+      [
+        RecordItem(
+          selected.id,
+          selected.label,
+          fields,
+          actions: [
+            if (options.isNotEmpty || methods.isNotEmpty)
+              Operation.updateTenant,
+          ],
+          editable: editable,
+          methods: assigned,
+        ),
+      ],
+      targets: targets,
+      options: options,
+      methods: methods,
+    );
   }
 
   static Panel hierarchy(dynamic raw) {

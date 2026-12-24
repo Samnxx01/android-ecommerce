@@ -71,7 +71,16 @@ NEW_RELIC_IOS_TOKEN=
 - Se pueden actualizar los campos disponibles del tenant global y del perfil corporativo, previsualizar y activar o desactivar logos, editar nombre y orden de rutas y elegir el precio predeterminado de membresía.
 - Catálogo Tenant, botones por alcance, jerarquía de usuarios y tenants corporativos ofrecen consultas con búsqueda. Las demás operaciones del sitio requieren la web.
 
-Para incorporar otra pantalla, registra su componente y sus rutas en `Section.resolve`, define el contrato del repositorio y añade pruebas de permisos y revocación en [governance_test.dart](test/governance_test.dart). La sesión de la tienda y el checkout se gestionan aparte.
+### Rutas de tienda y administración
+
+[NativeRoute](lib/features/menu/domain/native_route.dart) reconoce componentes, títulos y rutas. Conserva los nodos del servidor y agrupa los enlaces sueltos de la misma categoría. Los permisos se verifican contra el menú original. Una actualización por socket reemplaza el menú cuando llega la respuesta y retira los accesos revocados.
+
+- Terceros usa el catálogo de documentos y ubicaciones del formulario de facturación. Permite buscar, paginar, crear, editar y cambiar el estado según los permisos de la vista. El checkout conserva su verificación de identidad independiente.
+- Parámetros del modelo de negocio permite editar versiones, párrafos, pasos y botones. La activación requiere permiso PATCH y solo se permite eliminar versiones inactivas.
+- La consulta DIAN permite buscar por CUFE, ZipKey o XML y consultar el historial por CUFE. Esta pantalla no transmite facturas.
+- Recuperar contraseña solicita un enlace por correo con la verificación configurada por el servidor. El usuario puede pegar el enlace en Flutter para cambiar la contraseña.
+
+Para incorporar otra pantalla, registra su componente y sus rutas en `NativeRoute.resolve` o `Section.resolve`, define el contrato del repositorio y añade pruebas de permisos y revocación en [governance_test.dart](test/governance_test.dart). La sesión de la tienda y el checkout se gestionan aparte.
 
 ### Marca y eventos
 

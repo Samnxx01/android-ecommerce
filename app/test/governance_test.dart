@@ -131,6 +131,192 @@ void main() {
   });
   tearDown(() => client.close(force: true));
 
+  const tgPath = '/admin/tenant-global-actualizar-propio';
+  const selects = '/api/config/global/creacion/usu/tenant/global/selects';
+  const form = '/api/config/global/creacion/usu/tenant/global/tg1/formulario';
+  const update = Selection(Section.updateTg, tgPath);
+
+  void configureTg({String? own = 'tg1', bool multiple = false}) {
+    responses[selects] = {
+      'data': {
+        'actor': {'tenantGlobalId': own},
+        'tenantGlobalesDesdeJerarquiaCounters': [
+          if (multiple) ...[
+            {'id': 'tg1', 'label': 'Sede centro'},
+            {'id': 'tg2', 'label': 'Sede norte'},
+          ],
+        ],
+        'tiposTenant': [
+          {'iud': 'type', 'tipo_acceso_apis': 'Comercio'},
+        ],
+        'dominiosScope': [
+          {'id': 'd1', 'dominio': 'tienda.example.org'},
+        ],
+        'rolesMabs': [
+          {'id': 'role', 'rol': 'Ventas'},
+          {'id': 'other', 'rol': 'Soporte'},
+        ],
+        'acciones': [
+          {'id': 'r', 'method': 'GET'},
+          {'id': 'w', 'method': 'PUT'},
+        ],
+      },
+    };
+    responses[form] = {
+      'data': {
+        'iud': 'tg1',
+        'tipo_tenant': 'type',
+        'apisDominios': 'd1',
+        'rolesMabs': 'role',
+        'accionesUsu': ['r'],
+        'password': 'oculto',
+      },
+    };
+  }
+
+  Future<void> showTg(WidgetTester tester) async {
+    await tester.pumpWidget(
+      Provider<GovernanceRepository>.value(
+        value: repository,
+        child: MaterialApp(
+          home: GovernancePage(
+            title: 'Actualizar tenant TG',
+            section: Section.updateTg,
+            path: tgPath,
+            back: () {},
+            validate: () async => true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  test('TG form resolves independently of role lists and rules', () {
+    expect(
+      Section.resolve('TenantGlobalActualizarPropioForm', '/custom', 'Editar'),
+      Section.updateTg,
+    );
+    expect(
+      Section.resolve(
+        'GobernanzaModuloDinamico',
+        '/custom',
+        'Actualizar tenant TG',
+      ),
+      Section.updateTg,
+    );
+    expect(Section.resolve('', tgPath, ''), Section.updateTg);
+    expect(
+      Section.resolve('', '/admin/tenant-global', 'Contenedor tenant'),
+      Section.tenants,
+    );
+  });
+
+  testWidgets(
+    'own TG opens its populated form even when the role list is empty',
+    (tester) async {
+      configureTg(multiple: true);
+      await showTg(tester);
+      expect(find.text('Mi tenant global'), findsNothing);
+      expect(find.text('Sede centro'), findsOneWidget);
+      expect(find.text('Sede norte'), findsNothing);
+      expect(find.text('Comercio'), findsOneWidget);
+      expect(find.text('Ventas'), findsOneWidget);
+      expect(find.text('tienda.example.org'), findsOneWidget);
+      expect(find.text('Acciones de usuario (1)'), findsOneWidget);
+      expect(find.text('Revisar cambios'), findsOneWidget);
+      expect(find.textContaining('0 de 0'), findsNothing);
+      expect(calls.map((c) => c.path), [
+        selects,
+        form,
+        '/api/seguridad/rutas/mis-acciones',
+      ]);
+      for (final call in calls) {
+        expect(call.headers['x-mabs-vista'], tgPath);
+        expect(call.headers['Authorization'], 'Bearer demo-token');
+      }
+    },
+  );
+
+  testWidgets(
+    'multiple targets require selection and GET alone stays read only',
+    (tester) async {
+      configureTg(own: null, multiple: true);
+      responses['/api/seguridad/rutas/mis-acciones'] = {
+        'metodos': ['GET'],
+      };
+      await showTg(tester);
+      expect(calls.single.path, selects);
+      await tester.tap(find.text('Tenant global'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sede centro').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Solo lectura'), findsOneWidget);
+      expect(find.text('Ventas'), findsOneWidget);
+      expect(find.text('Revisar cambios'), findsNothing);
+      expect(find.text('oculto'), findsNothing);
+    },
+  );
+
+  testWidgets('no authorized tenant shows a scope message', (tester) async {
+    configureTg(own: null);
+    await showTg(tester);
+    expect(find.textContaining('no tiene un tenant global'), findsOneWidget);
+    expect(calls.single.path, selects);
+  });
+
+  test(
+    'a target outside scope or mismatching response cannot be edited',
+    () async {
+      configureTg(multiple: true);
+      await expectLater(
+        repository.read(
+          const Selection(Section.updateTg, tgPath, tenant: 'tg2'),
+        ),
+        throwsA(GovernanceFailure.denied),
+      );
+      expect(calls.single.path, selects);
+      responses[form] = {'id': 'tg2'};
+      await expectLater(
+        repository.read(update),
+        throwsA(GovernanceFailure.invalid),
+      );
+      expect(calls.every((r) => r.method == 'GET'), isTrue);
+    },
+  );
+
+  test('only validated TG fields and selected actions are submitted', () async {
+    configureTg();
+    const scope = Selection(Section.updateTg, tgPath, tenant: 'tg1');
+    final panel = await repository.read(scope);
+    final row = panel.rows.single;
+    final save = ApplyChange(repository);
+    expect(
+      () => save(
+        scope,
+        panel,
+        Edit(Operation.updateTenant, row, methods: ['outside']),
+      ),
+      throwsA(GovernanceFailure.invalid),
+    );
+    await save(
+      scope,
+      panel,
+      Edit(
+        Operation.updateTenant,
+        row,
+        fields: const {'rolesMabs': 'other'},
+        methods: const ['r', 'w'],
+      ),
+    );
+    expect(calls.last.method, 'PUT');
+    expect(calls.last.path, '/api/config/global/actualizar/tenant/global/tg1');
+    expect(calls.last.data, {
+      'rolesMabs': 'other',
+      'accionesUsu': ['r', 'w'],
+    });
+  });
+
   test('resolves private views by path, component or legacy label', () {
     expect(
       Section.resolve('PermisosGlobal', '/admin/herencia-sa', 'Herencia'),

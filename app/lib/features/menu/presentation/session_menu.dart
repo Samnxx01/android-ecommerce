@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../widgets/brand_loader.dart';
 import '../domain/menu.dart';
+import '../domain/native_route.dart';
 import 'menu_view_model.dart';
 
 class SessionMenu extends StatelessWidget {
@@ -32,7 +33,8 @@ class SessionMenu extends StatelessWidget {
     }
   }
 
-  Widget tile(BuildContext context, MenuItemRoute item) {
+  Widget tile(BuildContext context, MenuItemRoute item, [String parent = '']) {
+    final trail = "$parent/${item.name}:${item.uri ?? ''}";
     if (item.children.isEmpty) {
       return ListTile(
         leading: const Icon(Icons.description_outlined, size: 20),
@@ -42,6 +44,7 @@ class SessionMenu extends StatelessWidget {
       );
     }
     return ExpansionTile(
+      key: PageStorageKey(trail),
       title: Text(item.name),
       leading: const Icon(Icons.folder_outlined),
       childrenPadding: const EdgeInsets.only(left: 12),
@@ -49,10 +52,10 @@ class SessionMenu extends StatelessWidget {
         if (item.uri != null)
           ListTile(
             title: Text('Abrir ${item.name}'),
-            trailing: const Icon(Icons.open_in_new),
+            trailing: const Icon(Icons.chevron_right),
             onTap: () => open(context, item),
           ),
-        ...item.children.map((child) => tile(context, child)),
+        ...item.children.map((child) => tile(context, child, trail)),
       ],
     );
   }
@@ -93,7 +96,7 @@ class SessionMenu extends StatelessWidget {
                 },
               ),
             const Divider(),
-            Expanded(child: links(context)),
+            Expanded(child: links(context, drawer: true)),
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Cerrar sesión'),
@@ -148,7 +151,7 @@ class SessionMenu extends StatelessWidget {
     ),
   );
 
-  Widget links(BuildContext context) {
+  Widget links(BuildContext context, {bool drawer = false}) {
     final vm = context.watch<MenuViewModel>();
     final items = vm.items;
     if (items == null && !vm.failed) {
@@ -171,12 +174,21 @@ class SessionMenu extends StatelessWidget {
         ),
       );
     }
-    return _MenuSearch(items: items, buildTile: (item) => tile(context, item));
+    return _MenuSearch(
+      items: NativeRoute.groupLoose(items),
+      drawer: drawer,
+      buildTile: (item) => tile(context, item, drawer ? 'drawer' : 'body'),
+    );
   }
 }
 
 class _MenuSearch extends StatefulWidget {
-  const _MenuSearch({required this.items, required this.buildTile});
+  final bool drawer;
+  const _MenuSearch({
+    required this.drawer,
+    required this.items,
+    required this.buildTile,
+  });
   final List<MenuItemRoute> items;
   final Widget Function(MenuItemRoute) buildTile;
   @override
@@ -219,7 +231,9 @@ class _MenuSearchState extends State<_MenuSearch> {
           child: visible.isEmpty
               ? const Center(child: Text('Sin resultados'))
               : ListView.builder(
-                  key: ValueKey(query),
+                  key: query.isEmpty
+                      ? PageStorageKey(widget.drawer)
+                      : ValueKey(query),
                   itemCount: visible.length,
                   itemBuilder: (_, i) => widget.buildTile(visible[i]),
                 ),

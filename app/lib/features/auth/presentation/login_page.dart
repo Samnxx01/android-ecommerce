@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../domain/login_logo.dart';
 import 'auth_view_model.dart';
 import 'turnstile_dialog.dart';
+import 'recovery_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -66,9 +67,10 @@ class _LoginPageState extends State<LoginPage> {
               final image = Image.network(
                 uri.toString(),
                 fit: portrait ? BoxFit.contain : BoxFit.cover,
-                cacheWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
-                    .clamp(360, 1800)
-                    .round(),
+                cacheWidth:
+                    (size.width * MediaQuery.devicePixelRatioOf(context))
+                        .clamp(360, 1800)
+                        .round(),
                 excludeFromSemantics: true,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               );
@@ -239,6 +241,17 @@ class _LoginPageState extends State<LoginPage> {
                                           value == null || value.isEmpty
                                           ? 'Ingresa tu contraseña.'
                                           : null,
+                                    ),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: TextButton(
+                                        onPressed: busy
+                                            ? null
+                                            : () => RecoveryPage.open(context),
+                                        child: const Text(
+                                          '¿Olvidaste tu contraseña?',
+                                        ),
+                                      ),
                                     ),
                                     if (error != null) ...[
                                       const SizedBox(height: 16),
