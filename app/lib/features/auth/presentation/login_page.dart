@@ -52,7 +52,7 @@ class _LoginPageState extends State<LoginPage> {
     final colors = theme.colorScheme;
     final size = MediaQuery.sizeOf(context);
     final portrait = size.height > size.width;
-    final artworkHeight = (size.height * .28).clamp(120.0, 280.0).toDouble();
+
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: colors.surface,
@@ -64,27 +64,18 @@ class _LoginPageState extends State<LoginPage> {
             builder: (_, snapshot) {
               final uri = snapshot.data;
               if (uri == null) return const SizedBox.shrink();
-              final image = Image.network(
+              return Image.network(
                 uri.toString(),
-                fit: portrait ? BoxFit.contain : BoxFit.cover,
+                fit: BoxFit.contain,
+                alignment: Alignment.center,
+                color: colors.surface,
+                colorBlendMode: BlendMode.modulate,
                 cacheWidth:
                     (size.width * MediaQuery.devicePixelRatioOf(context))
                         .clamp(360, 1800)
                         .round(),
                 excludeFromSemantics: true,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              );
-              if (!portrait) return image;
-              return Align(
-                alignment: Alignment.topCenter,
-                child: SafeArea(
-                  bottom: false,
-                  child: SizedBox(
-                    height: artworkHeight,
-                    width: double.infinity,
-                    child: image,
-                  ),
-                ),
               );
             },
           ),
@@ -94,11 +85,10 @@ class _LoginPageState extends State<LoginPage> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  colors.surface.withValues(alpha: portrait ? .12 : .32),
-                  colors.surface.withValues(alpha: portrait ? .24 : .48),
-                  colors.surface.withValues(alpha: portrait ? 1 : .36),
+                  colors.surface.withValues(alpha: .24),
+                  colors.surface.withValues(alpha: .42),
+                  colors.surface.withValues(alpha: .28),
                 ],
-                stops: portrait ? const [0, .20, .34] : null,
               ),
             ),
           ),
@@ -122,19 +112,16 @@ class _LoginPageState extends State<LoginPage> {
                 Expanded(
                   child: Center(
                     child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        20,
-                        portrait ? artworkHeight - 64 : 12,
-                        20,
-                        36,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 448),
                         child: Material(
                           elevation: 3,
                           shadowColor: colors.shadow.withValues(alpha: .24),
                           borderRadius: BorderRadius.circular(24),
-                          color: colors.surfaceContainerHighest,
+                          color: colors.surfaceContainerHighest.withValues(
+                            alpha: .78,
+                          ),
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Theme(

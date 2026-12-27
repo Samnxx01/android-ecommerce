@@ -1,15 +1,36 @@
+import '../../inventory/domain/inventory.dart';
 import 'menu.dart';
 import '../../governance/domain/governance.dart';
 import '../../admin/domain/admin.dart';
 
-enum ServicePage { thirdParties, business, invoice, recovery, cart }
+enum ServicePage {
+  viewAudit,
+  webSecurity,
+  thirdParties,
+  business,
+  invoice,
+  dian,
+  issue,
+  recovery,
+  cart,
+}
 
 class NativeRoute {
-  const NativeRoute({this.admin, this.section, this.page, this.store});
+  const NativeRoute({
+    this.admin,
+    this.section,
+    this.page,
+    this.store,
+    this.inventory,
+    this.inventoryHub = false,
+    this.startSale = false,
+  });
   final AdminModule? admin;
   final Section? section;
   final ServicePage? page;
   final Uri? store;
+  final InventoryArea? inventory;
+  final bool inventoryHub, startSale;
 
   static String key(String value) => value
       .toLowerCase()
@@ -29,10 +50,64 @@ class NativeRoute {
         uri.origin != 'https://mabsbygabs.com') {
       return const NativeRoute();
     }
+    if (uri.pathSegments.firstOrNull == 'admin') {
+      final slug = key(uri.pathSegments.where((s) => s.isNotEmpty).last);
+      if (slug == 'auditoriavistas') {
+        return const NativeRoute(page: ServicePage.viewAudit);
+      }
+      if (slug == 'seguridadweb') {
+        return const NativeRoute(page: ServicePage.webSecurity);
+      }
+    }
     final component = item.component;
+    final names = [
+      component.split('/').last.split('.').first,
+      uri.pathSegments.lastOrNull ?? '',
+      item.name,
+    ].map(key);
+    for (final value in names) {
+      if (const {
+        'gestionrutas',
+        'gestionderutas',
+        'crearruta',
+        'crearrutas',
+        'eliminarrutas',
+        'activarrutas',
+        'desactivarrutas',
+        'permisosrutas',
+      }.contains(value)) {
+        return const NativeRoute(section: Section.routes);
+      }
+      if (const {
+        'emisiondian',
+        'emitirfactura',
+        'emitirfacturaelectronica',
+        'emisionfacturaselectronicas',
+      }.contains(value)) {
+        return const NativeRoute(page: ServicePage.issue);
+      }
+      if (const {
+        'facturaciondian',
+        'facturacionelectronica',
+        'facturacionelectronicadian',
+        'transmisiondian',
+        'trazabilidaddian',
+        'diantrazabilidad',
+        'facturaselectronicas',
+        'facturaselectronicasdian',
+        'facturaelectronica',
+        'dian',
+        'facturacion',
+        'electronicinvoices',
+      }.contains(value)) {
+        return const NativeRoute(page: ServicePage.dian);
+      }
+    }
     final section = Section.resolve(component, uri.path, item.name);
     if (section == Section.routes) return NativeRoute(section: section);
     final admin = AdminModule.resolve(component);
+    final inventoryRoute = _inventory(item, uri, admin);
+    if (inventoryRoute != null) return inventoryRoute;
     if (admin != null) return NativeRoute(admin: admin);
     if (section != null) return NativeRoute(section: section);
     final keys = [
@@ -82,9 +157,126 @@ class NativeRoute {
     return const NativeRoute();
   }
 
+  static NativeRoute? _inventory(
+    MenuItemRoute item,
+    Uri uri,
+    AdminModule? admin,
+  ) {
+    final segments = uri.pathSegments
+        .where((s) => s.isNotEmpty)
+        .map(key)
+        .toList();
+    final inv = segments.any(
+      const {
+        'inventory',
+        'inventarios',
+        'inventario',
+        'inventariofisico',
+      }.contains,
+    );
+    if (admin != null &&
+        (admin != AdminModule.products ||
+            !inv && !key(item.component).contains('gestionproductos'))) {
+      return null;
+    }
+    if (segments.contains('public')) return null;
+    final leaf = segments.lastOrNull;
+    final component = key(item.component.split('/').last.split('.').first);
+    for (final slug in [
+      if (inv) key(uri.queryParameters['tab'] ?? ''),
+      leaf,
+      component,
+      key(item.name),
+    ]) {
+      final area = switch (slug) {
+        'stock' ||
+        'existencias' ||
+        'stockactual' ||
+        'inventariostock' ||
+        'inventarioexistencias' => InventoryArea.stock,
+        'kardex' ||
+        'kardexinventario' ||
+        'movimientos' ||
+        'inventariomovimientos' ||
+        'kardexymovimientos' ||
+        'entradas' ||
+        'salidas' ||
+        'entradasysalidas' => InventoryArea.ledger,
+        'bodegas' ||
+        'inventariobodegas' ||
+        'gestionbodegas' => InventoryArea.warehouses,
+        'ajustes' ||
+        'ajustedeinventario' ||
+        'ajustesinventario' ||
+        'inventarioajustes' => InventoryArea.adjustments,
+        'ordencompras' ||
+        'ordendecompras' ||
+        'ordenesdecompra' ||
+        'ordenescompra' ||
+        'inventarioordencompras' ||
+        'compras' => InventoryArea.purchases,
+        'proveedores' || 'inventarioproveedores' => InventoryArea.suppliers,
+        'proovedores' when inv => InventoryArea.suppliers,
+        'conciliacion' ||
+        'conciliaciondian' ||
+        'inventarioconciliacion' ||
+        'conciliacioninventario' => InventoryArea.reconciliation,
+        'gestionproductos' ||
+        'gestionproductosadmin' ||
+        'inventarioproductos' ||
+        'sku' ||
+        'codigosdebarras' => InventoryArea.products,
+        'productos' ||
+        'productopublicos' ||
+        'productospublicos' ||
+        'productosprivado' when inv => InventoryArea.products,
+        'pedidoscar' ||
+        'pedidosaprobados' ||
+        'pedidosaprobadoscarrito' ||
+        'ventamanual' ||
+        'ventas' => InventoryArea.sales,
+        'permisosdeformularios' ||
+        'permisosformularios' ||
+        'inventariopermisosformularios' ||
+        'formulariosautorizacion' ||
+        'inventarioformulariosautorizacion' ||
+        'permisosformulario' ||
+        'inventariopermisosdeformularios' => InventoryArea.permissions,
+        _ => null,
+      };
+      if (area != null) {
+        return NativeRoute(inventory: area, startSale: slug == 'ventamanual');
+      }
+    }
+    if ({
+          'inventariofisico',
+          'administracioninventario',
+          'administracioninventarios',
+        }.contains(key(item.name)) ||
+        inv &&
+            {
+              'administracion',
+              'inventariofisico',
+              'inventario',
+              'inventarios',
+              'inventory',
+            }.contains(leaf) ||
+        {'inventariofisico', 'inventario', 'inventarios'}.contains(component)) {
+      return const NativeRoute(
+        inventory: InventoryArea.stock,
+        inventoryHub: true,
+      );
+    }
+    return null;
+  }
+
   String? get group {
+    if (inventory != null) return 'Inventario';
     if (store != null || page == ServicePage.cart) return 'Vistas públicas';
-    if (page == ServicePage.invoice || page == ServicePage.thirdParties) {
+    if (page == ServicePage.dian ||
+        page == ServicePage.issue ||
+        page == ServicePage.invoice ||
+        page == ServicePage.thirdParties) {
       return 'Facturación';
     }
     if (page == ServicePage.business ||
@@ -97,16 +289,99 @@ class NativeRoute {
     return null;
   }
 
-  // Preserve server folders. Group only loose siblings without adding URLs.
-  static List<MenuItemRoute> groupLoose(List<MenuItemRoute> items) {
+  // A route's menu location can differ from its native screen (e.g. cart).
+  static List<String> _adminParts(MenuItemRoute item) {
+    final uri = item.uri;
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !uri.hasAuthority ||
+        uri.origin != 'https://mabsbygabs.com' ||
+        uri.pathSegments.firstOrNull != 'admin') {
+      return const [];
+    }
+    return uri.pathSegments
+        .skip(1)
+        .where((p) => p.isNotEmpty)
+        .map(key)
+        .toList();
+  }
+
+  static const _branches = {
+    'Inventario',
+    'Multi Nivel',
+    'Vistas privadas',
+    'BD conexión',
+    'Rutas Dinámicas',
+  };
+
+  static String? _branch(MenuItemRoute item) {
+    final path = _adminParts(item);
+    return switch (path.firstOrNull) {
+      'inventory' || 'inventario' || 'inventarios' => 'Inventario',
+      'multinivel' => 'Multi Nivel',
+      'parametros' => 'Vistas privadas',
+      'bd' => 'BD conexión',
+      'dinamic' when path.length > 1 && path[1] == 'rutas' => 'Rutas Dinámicas',
+      _ => resolve(item).group,
+    };
+  }
+
+  static List<MenuItemRoute> groupLoose(List<MenuItemRoute> items) =>
+      _group(items, _branch);
+
+  static String? _subgroup(String root, MenuItemRoute item) {
+    final path = _adminParts(item);
+    if (path.length < 2 || _branch(item) != root) return null;
+    if (root == 'Vistas privadas') return 'Parámetros';
+    if (path.length < 3) return null;
+    return switch ((root, path[1])) {
+      ('Inventario', 'ventasproductos') => 'Ventas productos',
+      ('Inventario', 'dian') => 'DIAN',
+      ('Inventario', 'contable') => 'Contable',
+      ('Inventario', 'inventariofisico' || 'administracion') =>
+        'Inventario físico',
+      ('Inventario', 'devolucioncompra') => 'Devolución compra',
+      ('Multi Nivel', 'parametrosreferidos') => 'Parámetros referidos',
+      ('Multi Nivel', 'parametrosventas') => 'Parámetros ventas',
+      ('BD conexión', 'parametrizacion') => 'Parametrización',
+      _ => null,
+    };
+  }
+
+  // Only organize existing links. A heading never grants a destination.
+  static List<MenuItemRoute> _group(
+    List<MenuItemRoute> items,
+    String? Function(MenuItemRoute) category, {
+    bool nested = false,
+  }) {
+    final folders = <String, MenuItemRoute>{};
+    for (final item in items.where((i) => i.children.isNotEmpty)) {
+      final name = key(item.name);
+      folders[const {'inventarios', 'inventory'}.contains(name)
+              ? 'inventario'
+              : name] =
+          item;
+    }
     final groups = <String, List<MenuItemRoute>>{};
     final labels = <MenuItemRoute, String>{};
+    // The server may already supply the parent with ungrouped destinations.
+    if (!nested) {
+      for (final name in _branches) {
+        final folder = folders[key(name)];
+        if (folder != null) {
+          labels[folder] = name;
+          groups[name] = [];
+        }
+      }
+    }
     for (final item in items) {
       if (item.children.isNotEmpty) continue;
-      final label = resolve(item).group;
-      if (label == null ||
-          items.any((i) => i.children.isNotEmpty && i.name == label)) {
-        continue;
+      final label = category(item);
+      if (label == null || key(label) == key(item.name)) continue;
+      final folder = folders[key(label)];
+      if (folder != null) {
+        if (!nested && !_branches.contains(label)) continue;
+        labels[folder] = label;
       }
       labels[item] = label;
       (groups[label] ??= []).add(item);
@@ -115,11 +390,25 @@ class NativeRoute {
     for (final item in items) {
       final label = labels[item];
       final children = groups[label];
-      if (label == null || children == null || children.length < 2) {
+      if (label == null ||
+          children == null ||
+          (!nested && !_branches.contains(label) && children.length < 2)) {
         result.add(item);
-      } else if (identical(children.first, item)) {
-        result.add(MenuItemRoute(label, null, children));
+        continue;
       }
+      final folder = folders[key(label)];
+      if (!identical(folder ?? children.first, item)) continue;
+      final links = [...?folder?.children, ...children];
+      result.add(
+        MenuItemRoute(
+          folder?.name ?? label,
+          folder?.uri,
+          !nested && _branches.contains(label)
+              ? _group(links, (item) => _subgroup(label, item), nested: true)
+              : links,
+          component: folder?.component ?? '',
+        ),
+      );
     }
     return result;
   }

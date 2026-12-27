@@ -27,6 +27,29 @@ class GovernanceRemote {
     rule: rule,
   );
 
+  Future<Set<String>> methodsFor(String view) async {
+    try {
+      final result = await requestPath(
+        view,
+        '/api/seguridad/rutas/mis-acciones',
+        query: {'paths': view},
+      );
+      if (result is Map) {
+        final data = result['data'] ?? result;
+        final methods = data is Map ? data['metodos'] : null;
+        if (methods is List) {
+          return methods
+              .whereType<String>()
+              .map((e) => e.toUpperCase())
+              .toSet();
+        }
+      }
+    } on GovernanceFailure catch (e) {
+      if (e == GovernanceFailure.unauthorized) rethrow;
+    }
+    return {};
+  }
+
   Future<dynamic> requestPath(
     String viewPath,
     String endpoint, {

@@ -3,10 +3,10 @@ import 'package:flutter/foundation.dart';
 import '../domain/cart.dart';
 
 class CartViewModel extends ChangeNotifier {
-  CartViewModel(this.repository, this.sessionId, this.expire);
+  CartViewModel(this.repository, this.sessionId, this.validateSession);
   final CartRepository repository;
   final String sessionId;
-  final VoidCallback expire;
+  final VoidCallback validateSession;
   Cart? cart;
   bool busy = false;
   String? error;
@@ -64,7 +64,8 @@ class CartViewModel extends ChangeNotifier {
       if (_disposed) return false;
       if (e == CartFailure.expired) {
         cart = null;
-        expire();
+        error = 'No se pudo autorizar el carrito (401). Actualiza para comprobar su estado.';
+        validateSession();
       } else if (e == CartFailure.forbidden) {
         // Never replay a denied write. Resolve the cart again by session.
         cart = null;

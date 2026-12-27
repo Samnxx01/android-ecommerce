@@ -98,7 +98,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       error = e.message;
     } catch (e) {
       if (mounted && e == CartFailure.expired) {
-        context.read<CartViewModel>().expire();
+        context.read<CartViewModel>().validateSession();
       }
       error = submitted
           ? 'No se pudo confirmar el pedido. Revisa el carrito antes de volver a pagar.'
@@ -112,7 +112,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
     setState(() => busy = true);
     try {
       result = await repository.status(widget.cart.id, reference!);
-    } catch (_) {
+    } catch (e) {
+      if (mounted && e == CartFailure.expired) {
+        context.read<CartViewModel>().validateSession();
+      }
       result = 'No pudimos consultar el estado. Verifica el pago antes de volver a pagar.';
     } finally {
       if (mounted) setState(() => busy = false);

@@ -83,21 +83,70 @@ abstract final class MenuDto {
       final path = _path(row['path']);
       if (path != null) paths[path] = row;
     }
-    Map? match(Map row) =>
-        _keys(row).map((id) => ids[id]).whereType<Map>().firstOrNull ??
-        paths[_path(row['path'])];
+    // Some private routes have a legacy visibility flag in the flat catalog.
+    // Only a matching, active node in this session's tree can restore one.
+    final treeOnly = <String, Map>{};
+    if (tree.isNotEmpty) {
+      for (final row in catalog.whereType<Map>()) {
+        if (row['estadoRuta'] != true || row['mostrarEnSidebar'] != false) {
+          continue;
+        }
+        final path = _path(row['path']);
+        if (path == null || !path.startsWith('/admin/')) continue;
+        for (final id in _keys(row)) {
+          treeOnly[id] = row;
+        }
+      }
+    }
+
+    Map? match(Map row) {
+      final path = _path(row['path']);
+      final byId = _keys(row).map((id) => ids[id]).whereType<Map>().firstOrNull;
+      if (byId != null) return byId;
+      final byPath = paths[path];
+      if (byPath != null) {
+        return byPath;
+      }
+      if (path == null ||
+          row['estadoRuta'] == false ||
+          row['mostrarEnSidebar'] == false ||
+          (row['children'] is! List &&
+              row['hijos'] is! List &&
+              row['mostrarEnSidebar'] != true)) {
+        return null;
+      }
+      for (final id in _keys(row)) {
+        final candidate = treeOnly[id];
+        if (candidate != null && _path(candidate['path']) == path) {
+          return candidate;
+        }
+      }
+      return null;
+    }
 
     final nodes = <Map>[];
     final seen = <Map, Map>{};
     final parents = <Map, Map>{};
+    final visiting = <Map>{};
     void visit(Map row, [Map? parent]) {
+      if (!visiting.add(row)) return;
       final allowed = match(row);
       final original = allowed ?? row;
       final node = seen.putIfAbsent(original, () {
         final merged = <dynamic, dynamic>{
           ...?allowed,
+          if (allowed?['mostrarEnSidebar'] == false) 'mostrarEnSidebar': true,
           ...row,
-          'path': allowed?['path'],
+          'name': [
+            row['name'],
+            row['label'],
+            allowed?['name'],
+          ].whereType<String>().where((s) => s.trim().isNotEmpty).firstOrNull,
+          if (allowed?['tipoNodoId'] is Map && row['tipoNodoId'] is! Map)
+            'tipoNodoId': allowed!['tipoNodoId'],
+          'path': allowed?['esAncestroDeHerencia'] == true
+              ? null
+              : allowed?['path'],
           'component': allowed?['component'] ?? row['component'],
           'padreId':
               _parent(row) ?? (allowed == null ? null : _parent(allowed)),
@@ -115,6 +164,7 @@ abstract final class MenuDto {
           }
         }
       }
+      visiting.remove(row);
     }
 
     if (tree.isNotEmpty) {
@@ -159,7 +209,29 @@ abstract final class MenuDto {
       }
       parents[node] = parent;
     }
-    return parse(_hierarchy(nodes, parents));
+    // The same destination can arrive both as a root and as a nested grant.
+    final emitted = <Uri>{};
+    List<MenuItemRoute> unique(List<MenuItemRoute> items) {
+      final result = <MenuItemRoute>[];
+      for (final item in items) {
+        final children = unique(item.children);
+        final link = item.uri;
+        final destination = link != null && emitted.add(link) ? link : null;
+        if (destination != null || children.isNotEmpty) {
+          result.add(
+            MenuItemRoute(
+              item.name,
+              destination,
+              children,
+              component: item.component,
+            ),
+          );
+        }
+      }
+      return result;
+    }
+
+    return unique(parse(_hierarchy(nodes, parents)));
   }
 
   static Iterable<String> _keys(Map row) sync* {
@@ -216,6 +288,31 @@ class MenuRepositoryImpl implements MenuRepository {
 }
 
 abstract final class _MenuParser {
+  // Some catalogs reuse one code for every level. Prefer the node's name.
+  static String? _kind(Map row) {
+    const kinds = ['SUITE', 'MODULO', 'FORMULARIO', 'SUBFORMULARIO'];
+    final ref = row['tipoNodoId'];
+    final type = ref is Map ? ref : const {};
+    String? fallback;
+    for (final value in [
+      type['nombre'],
+      type['codigo'],
+      row['tipoNodoCodigo'],
+      row['tipoNodo'],
+    ]) {
+      if (value is! String || value.trim().isEmpty) continue;
+      final key = value
+          .trim()
+          .toUpperCase()
+          .replaceAll('Ó', 'O')
+          .replaceAll(RegExp('[ _-]'), '');
+      if (kinds.contains(key)) return key;
+      fallback ??= key;
+    }
+    final level = int.tryParse('${type['order']}') ?? 0;
+    return level > 0 && level <= kinds.length ? kinds[level - 1] : fallback;
+  }
+
   static List<MenuItemRoute> parse(
     List<dynamic> rows, {
     bool Function(Map)? allowed,
@@ -229,7 +326,7 @@ abstract final class _MenuParser {
       });
     for (final (_, row) in sorted) {
       if (row['estadoRuta'] == false) continue;
-      final raw = row['children'];
+      final raw = row['children'] ?? row['hijos'];
       final children = raw is List
           ? parse(raw, allowed: allowed)
           : <MenuItemRoute>[];
@@ -237,12 +334,12 @@ abstract final class _MenuParser {
         result.addAll(children);
         continue;
       }
-      final type = row['tipoNodoId'];
-      final code = (type is Map ? type['codigo'] : null) ?? row['tipoNodo'];
+      final code = _kind(row);
       final container =
           children.isNotEmpty &&
           code != null &&
-          code.toString().trim().toUpperCase() != 'FORMULARIO';
+          code != 'FORMULARIO' &&
+          code != 'SUBFORMULARIO';
       final path = !container && (allowed == null || allowed(row))
           ? MenuDto._path(row['path'])
           : null;
@@ -253,7 +350,14 @@ abstract final class _MenuParser {
           !link.hasAuthority &&
           link.path.isNotEmpty &&
           !link.path.startsWith('//') &&
-          !link.pathSegments.any((part) => part.startsWith(':') || part == '*');
+          !link.pathSegments.any(
+            (part) =>
+                part.startsWith(':') ||
+                part == '*' ||
+                part == '..' ||
+                part == '.' ||
+                part.contains('\\'),
+          );
       final name = row['name'];
       if (name is! String || name.trim().isEmpty) {
         result.addAll(children);

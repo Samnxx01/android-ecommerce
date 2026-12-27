@@ -18,12 +18,26 @@ import 'features/auth/data/auth_repository_impl.dart';
 import 'features/auth/presentation/auth_view_model.dart';
 import 'features/auth/presentation/login_page.dart';
 import 'features/menu/data/menu_repository_impl.dart';
+import 'features/inventory/data/inventory_remote.dart';
+import 'features/inventory/data/manual_sale_remote.dart';
+import 'features/inventory/domain/inventory.dart';
+import 'features/inventory/domain/manual_sale.dart';
+import 'features/inventory/presentation/inventory_page.dart';
 import 'features/menu/domain/menu.dart';
 import 'features/menu/domain/native_route.dart';
 import 'features/auth/domain/recovery.dart';
 import 'features/auth/data/recovery_remote.dart';
 import 'features/auth/presentation/recovery_page.dart';
 import 'features/admin/domain/office.dart';
+import 'features/admin/domain/invoicing.dart';
+import 'features/admin/data/invoicing_remote.dart';
+import 'features/oversight/data/oversight_remote.dart';
+import 'features/oversight/domain/oversight.dart';
+import 'features/oversight/presentation/oversight_page.dart';
+import 'features/routes/data/routes_remote.dart';
+import 'features/routes/domain/routes.dart';
+import 'features/routes/presentation/routes_page.dart';
+import 'features/admin/presentation/invoicing_page.dart';
 import 'features/admin/data/office_remote.dart';
 import 'features/admin/presentation/office_page.dart';
 import 'features/cart/data/guest_billing_remote.dart';
@@ -139,6 +153,36 @@ class MyApp extends StatelessWidget {
           GovernanceRemote(c.read<Dio>(), c.read<BearerSession>()),
         ),
       ),
+      Provider<GovernanceRemote>(
+        create: (c) => GovernanceRemote(c.read<Dio>(), c.read<BearerSession>()),
+      ),
+      Provider<SocketEvents>(
+        create: (c) => SocketEvents(
+          c.read<Dio>().options.baseUrl,
+          c.read<BearerSession>(),
+        ),
+      ),
+      Provider<OversightRepository>(
+        create: (c) =>
+            OversightRemote(c.read<GovernanceRemote>(), c.read<SocketEvents>()),
+      ),
+      Provider<RoutesRepository>(
+        create: (c) => RoutesRemote(c.read<GovernanceRemote>()),
+      ),
+      Provider<InvoicingRemote>(
+        create: (c) => InvoicingRemote(c.read<GovernanceRemote>()),
+      ),
+      Provider<InvoicingRepository>(create: (c) => c.read<InvoicingRemote>()),
+      Provider<InvoiceHistory>(create: (c) => c.read<InvoicingRemote>()),
+      Provider<InventoryRemote>(
+        create: (c) => InventoryRemote(
+          GovernanceRemote(c.read<Dio>(), c.read<BearerSession>()),
+        ),
+      ),
+      Provider<InventoryRepository>(create: (c) => c.read<InventoryRemote>()),
+      Provider<ManualSalesRepository>(
+        create: (c) => ManualSaleRemote(c.read<InventoryRemote>()),
+      ),
       Provider<GovernanceRepository>(
         create: (c) => GovernanceRepositoryImpl(
           GovernanceRemote(c.read<Dio>(), c.read<BearerSession>()),
@@ -198,7 +242,11 @@ class _SessionGate extends StatelessWidget {
           c.read<Dio>(),
           user == null ? null : c.read<BearerSession>(),
         );
-        return CartViewModel(remote, remote.sessionId, auth.logout);
+        return CartViewModel(
+          remote,
+          remote.sessionId,
+          () => auth.checkSession(),
+        );
       },
       child: Provider<CheckoutRepository>(
         create: (c) => CheckoutRemote(
@@ -239,7 +287,7 @@ class _SessionGate extends StatelessWidget {
       key: ObjectKey(user),
       create: (c) {
         final session = c.read<BearerSession>();
-        final events = SocketEvents(c.read<Dio>().options.baseUrl, session);
+        final events = c.read<SocketEvents>();
         final menu = MenuViewModel(
           WatchMenu(
             MenuRepositoryImpl(
@@ -363,10 +411,51 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
         );
       }
       final destination = NativeRoute.resolve(active);
+      if (destination.page == ServicePage.viewAudit ||
+          destination.page == ServicePage.webSecurity) {
+        return OversightPage(
+          key: ValueKey(uri),
+          view: uri.path,
+          audit: destination.page == ServicePage.viewAudit,
+          validate: () => validate(context),
+          back: modules,
+        );
+      }
+      if (destination.section == Section.routes ||
+          destination.admin == AdminModule.routes) {
+        return RoutesPage(
+          key: ValueKey(uri),
+          view: uri.path,
+          validate: () => validate(context),
+          reloadMenu: menu.refresh,
+          back: modules,
+        );
+      }
+      if (destination.page == ServicePage.dian ||
+          destination.page == ServicePage.issue) {
+        return DianWorkspace(
+          key: ValueKey(uri),
+          view: uri.path,
+          back: modules,
+          issue: destination.page == ServicePage.issue,
+          validate: () => validate(context),
+        );
+      }
       cart = destination.page == ServicePage.cart;
       storeUri = destination.store;
       if (destination.page == ServicePage.recovery) {
         return RecoveryPage(key: ValueKey(uri), back: modules);
+      }
+      final inventory = destination.inventory;
+      if (inventory != null) {
+        return InventoryWorkspace(
+          key: ValueKey(uri),
+          scope: InventoryScope(inventory, uri.path),
+          hub: destination.inventoryHub,
+          startSale: destination.startSale,
+          back: modules,
+          validate: () => validate(context),
+        );
       }
       final office = switch (destination.page) {
         ServicePage.thirdParties => OfficeModule.thirdParties,
@@ -394,7 +483,7 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
             expire: () => validate(context),
           );
         }
-        if (module == AdminModule.routes || module == AdminModule.dashboard) {
+        if (module == AdminModule.dashboard) {
           return AccessPage(
             key: ValueKey(uri),
             title: active.name,

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -33,29 +34,101 @@ class SessionMenu extends StatelessWidget {
     }
   }
 
-  Widget tile(BuildContext context, MenuItemRoute item, [String parent = '']) {
+  IconData _icon(MenuItemRoute item) {
+    final label = NativeRoute.key(item.name);
+    return switch (label) {
+      'vistasprivadas' || 'vistaspublicas' => Icons.visibility_outlined,
+      'inventario' ||
+      'inventariofisico' ||
+      'inventarios' => Icons.inventory_2_outlined,
+      'permisosdeformularios' || 'seguridadweb' => Icons.shield_outlined,
+      'parametros' ||
+      'parametrizarbotones' ||
+      'parametrosmodelonegocio' ||
+      'configuraciondian' ||
+      'configuracionarbol' => Icons.tune,
+      'productospublicos' ||
+      'productopublicos' ||
+      'ventasproductos' => Icons.storefront_outlined,
+      'pedidoscar' || 'auditoriavistas' => Icons.assignment_outlined,
+      'terceros' || 'perfilcliente' => Icons.people_outline,
+      'carritodecompras' => Icons.shopping_cart_outlined,
+      'paletasdecoloresweb' => Icons.palette_outlined,
+      'disenocorreos' => Icons.mail_outline,
+      'disenopublicidadweb' => Icons.language,
+      'dashboardadmin' ||
+      'dashboardventas' ||
+      'dashboarddereferidos' => Icons.dashboard_outlined,
+      'multinivel' || 'parametrosreferidos' => Icons.layers_outlined,
+      'contable' ||
+      'reglascontables' ||
+      'comprobantescontables' => Icons.account_balance_outlined,
+      'dian' ||
+      'consultarfacturaelectronica' ||
+      'facturacion' => Icons.receipt_long_outlined,
+      'metodopago' || 'portaldepago' => Icons.credit_card,
+      'generadorenlace' => Icons.link,
+      'rutasdinamicas' => Icons.account_tree_outlined,
+      'bdconexion' => Icons.storage,
+      _ =>
+        item.children.isEmpty
+            ? Icons.description_outlined
+            : Icons.folder_outlined,
+    };
+  }
+
+  Widget tile(
+    BuildContext context,
+    MenuItemRoute item,
+    String parent, {
+    String? branch,
+  }) {
     final trail = "$parent/${item.name}:${item.uri ?? ''}";
+    final colors = Theme.of(context).colorScheme;
+    final leading = Icon(_icon(item), size: 19);
+    final subtitle = branch == null
+        ? null
+        : Text('En $branch', style: Theme.of(context).textTheme.bodySmall);
+    const padding = EdgeInsets.symmetric(horizontal: 12);
     if (item.children.isEmpty) {
       return ListTile(
-        leading: const Icon(Icons.description_outlined, size: 20),
+        contentPadding: padding,
+        minLeadingWidth: 22,
+        horizontalTitleGap: 10,
+        leading: leading,
         title: Text(item.name),
-        trailing: const Icon(Icons.chevron_right),
+        subtitle: subtitle,
         onTap: () => open(context, item),
       );
     }
     return ExpansionTile(
       key: PageStorageKey(trail),
+      tilePadding: padding,
       title: Text(item.name),
-      leading: const Icon(Icons.folder_outlined),
-      childrenPadding: const EdgeInsets.only(left: 12),
+      subtitle: subtitle,
+      leading: leading,
+      shape: const Border(),
+      collapsedShape: const Border(),
       children: [
-        if (item.uri != null)
-          ListTile(
-            title: Text('Abrir ${item.name}'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => open(context, item),
+        Padding(
+          padding: const EdgeInsets.only(left: 14),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: colors.outlineVariant)),
+            ),
+            child: Column(
+              children: [
+                if (item.uri != null)
+                  ListTile(
+                    title: Text('Abrir ${item.name}'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => open(context, item),
+                  ),
+                for (final child in item.children) tile(context, child, trail),
+              ],
+            ),
           ),
-        ...item.children.map((child) => tile(context, child, trail)),
+        ),
       ],
     );
   }
@@ -121,11 +194,7 @@ class SessionMenu extends StatelessWidget {
               builder: (context, vm, _) {
                 final routes = vm.items;
                 if (routes == null) return const SizedBox.shrink();
-                int count(List<MenuItemRoute> items) => items.fold<int>(
-                  0,
-                  (sum, item) =>
-                      sum + (item.uri == null ? 0 : 1) + count(item.children),
-                );
+                final count = MenuItemRoute.destinations(routes).length;
                 return Card.filled(
                   margin: const EdgeInsets.symmetric(horizontal: 12),
                   child: ListTile(
@@ -135,7 +204,23 @@ class SessionMenu extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    subtitle: Text('Rutas disponibles: ${count(routes)}'),
+                    subtitle: Text('Rutas disponibles: $count'),
+                    trailing: kDebugMode
+                        ? IconButton(
+                            tooltip: 'Revisar jerarquía',
+                            icon: const Icon(Icons.account_tree_outlined),
+                            onPressed: () => showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              builder: (_) => ListenableBuilder(
+                                listenable: vm,
+                                builder: (_, _) =>
+                                    _RouteReview(vm.items ?? const []),
+                              ),
+                            ),
+                          )
+                        : null,
                   ),
                 );
               },
@@ -177,7 +262,78 @@ class SessionMenu extends StatelessWidget {
     return _MenuSearch(
       items: NativeRoute.groupLoose(items),
       drawer: drawer,
-      buildTile: (item) => tile(context, item, drawer ? 'drawer' : 'body'),
+      buildTile: (item, branch) =>
+          tile(context, item, drawer ? 'drawer' : 'body', branch: branch),
+    );
+  }
+}
+
+// Show the same grouped paths as the drawer, without query parameters.
+class _RouteReview extends StatelessWidget {
+  const _RouteReview(this.items);
+  final List<MenuItemRoute> items;
+
+  Iterable<({String trail, String path, bool mapped})> entries(
+    List<MenuItemRoute> nodes, [
+    String prefix = '',
+  ]) sync* {
+    for (final node in nodes) {
+      final trail = '$prefix${node.name}';
+      final uri = node.uri;
+      if (uri != null) {
+        final target = NativeRoute.resolve(node);
+        final mapped =
+            target.section != null ||
+            target.page != null ||
+            target.admin != null ||
+            target.inventory != null ||
+            target.store != null;
+        yield (trail: trail, path: uri.path, mapped: mapped);
+      }
+      yield* entries(node.children, '$trail › ');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = entries(NativeRoute.groupLoose(items)).toList();
+    final pending = rows.where((r) => !r.mapped).length;
+    return FractionallySizedBox(
+      heightFactor: .82,
+      child: SafeArea(
+        child: Column(
+          children: [
+            ListTile(
+              title: const Text('Jerarquía del menú'),
+              subtitle: Text(
+                '${rows.length} rutas · $pending sin pantalla nativa',
+              ),
+              trailing: const CloseButton(),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, index) {
+                  final row = rows[index];
+                  return ListTile(
+                    leading: Icon(
+                      row.mapped
+                          ? Icons.check_circle_outline
+                          : Icons.warning_amber,
+                      semanticLabel: row.mapped
+                          ? 'Pantalla nativa'
+                          : 'Sin pantalla nativa',
+                    ),
+                    title: Text(row.trail),
+                    subtitle: Text(row.path),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -190,29 +346,34 @@ class _MenuSearch extends StatefulWidget {
     required this.buildTile,
   });
   final List<MenuItemRoute> items;
-  final Widget Function(MenuItemRoute) buildTile;
+  final Widget Function(MenuItemRoute, String?) buildTile;
   @override
   State<_MenuSearch> createState() => _MenuSearchState();
 }
 
 class _MenuSearchState extends State<_MenuSearch> {
   String query = '';
-  Iterable<MenuItemRoute> matches(List<MenuItemRoute> nodes) sync* {
+  Iterable<({MenuItemRoute item, String? branch})> matches(
+    List<MenuItemRoute> nodes, [
+    String? branch,
+  ]) sync* {
     for (final node in nodes) {
-      if (node.name.toLowerCase().contains(query) ||
-          (node.uri?.path.toLowerCase().contains(query) ?? false)) {
-        yield node;
+      if (query.isEmpty ||
+          NativeRoute.key(node.name).contains(query) ||
+          NativeRoute.key(node.uri?.path ?? '').contains(query)) {
+        yield (item: node, branch: branch);
       } else {
-        yield* matches(node.children);
+        yield* matches(
+          node.children,
+          branch == null ? node.name : '$branch › ${node.name}',
+        );
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final visible = query.isEmpty
-        ? widget.items
-        : matches(widget.items).toList();
+    final visible = matches(widget.items).toList();
     return Column(
       children: [
         Padding(
@@ -224,7 +385,7 @@ class _MenuSearchState extends State<_MenuSearch> {
               isDense: true,
             ),
             onChanged: (value) =>
-                setState(() => query = value.trim().toLowerCase()),
+                setState(() => query = NativeRoute.key(value)),
           ),
         ),
         Expanded(
@@ -235,7 +396,8 @@ class _MenuSearchState extends State<_MenuSearch> {
                       ? PageStorageKey(widget.drawer)
                       : ValueKey(query),
                   itemCount: visible.length,
-                  itemBuilder: (_, i) => widget.buildTile(visible[i]),
+                  itemBuilder: (_, i) =>
+                      widget.buildTile(visible[i].item, visible[i].branch),
                 ),
         ),
       ],

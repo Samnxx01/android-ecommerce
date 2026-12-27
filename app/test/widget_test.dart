@@ -1,4 +1,9 @@
 import 'package:app/core/network/app_metrics.dart';
+import 'package:app/features/auth/domain/auth.dart';
+import 'package:app/features/auth/domain/login_logo.dart';
+import 'package:app/features/auth/presentation/auth_view_model.dart';
+import 'package:app/features/auth/presentation/login_page.dart';
+import 'package:provider/provider.dart';
 import 'package:app/features/menu/data/public_menu_repository.dart';
 import 'package:app/features/menu/presentation/public_home.dart';
 import 'package:app/main.dart';
@@ -6,7 +11,54 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+class _LoginImages extends Fake implements LoginLogo {
+  @override
+  Future<Uri?> background({bool loading = false}) async =>
+      Uri.parse('https://example.org/fondo.png');
+
+  @override
+  Future<Uint8List?> load() async => null;
+}
+
+class _Auth extends Fake implements AuthRepository {}
+
 void main() {
+  testWidgets(
+    'El fondo del login queda centrado y sin recortes detrás del formulario',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(390, 860));
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<LoginLogo>.value(value: _LoginImages()),
+            ChangeNotifierProvider(create: (_) => AuthViewModel(_Auth())),
+          ],
+          child: const MaterialApp(home: LoginPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final background = find.byType(Image);
+      void expectCenteredBackground() {
+        final image = tester.widget<Image>(background);
+        expect(image.fit, BoxFit.contain);
+        expect(image.alignment, Alignment.center);
+        expect(
+          tester.getRect(background),
+          tester.getRect(find.byType(Scaffold)),
+        );
+      }
+
+      expectCenteredBackground();
+      expect(tester.getCenter(find.byType(Form)).dy, closeTo(430, 32));
+      await tester.binding.setSurfaceSize(const Size(860, 390));
+      await tester.pumpAndSettle();
+      expectCenteredBackground();
+      await tester.ensureVisible(find.text('Ingresar'));
+      expect(find.text('Ingresar').hitTestable(), findsOneWidget);
+    },
+  );
+
   test('guests see home first and no admin or login links', () {
     final items = PublicMenuRepository.parse([
       {'name': 'Contacto', 'path': '/public/render/contactanos'},

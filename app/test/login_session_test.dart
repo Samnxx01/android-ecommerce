@@ -57,7 +57,8 @@ void main() {
     final image = find.byType(Image);
     expect(tester.widget<Image>(image).fit, BoxFit.contain);
     final rect = tester.getRect(image);
-    expect(rect.bottom, lessThan(tester.getTopLeft(find.byType(Form)).dy));
+    expect(rect, tester.getRect(find.byType(Scaffold)));
+    expect(rect.contains(tester.getCenter(find.byType(Form))), isTrue);
     view.viewInsets = const FakeViewPadding(bottom: 300);
     await tester.pump();
     expect(tester.getRect(image), rect);
@@ -67,7 +68,8 @@ void main() {
     view.resetViewInsets();
     view.physicalSize = const Size(800, 360);
     await tester.pump();
-    expect(tester.widget<Image>(image).fit, BoxFit.cover);
+    expect(tester.widget<Image>(image).fit, BoxFit.contain);
+    expect(tester.getRect(image), tester.getRect(find.byType(Scaffold)));
     expect(tester.takeException(), isNull);
   });
 }

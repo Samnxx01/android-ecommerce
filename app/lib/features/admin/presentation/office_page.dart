@@ -227,7 +227,10 @@ class _Records extends StatelessWidget {
                       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                       expandedCrossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SelectableText(details),
+                        SelectableText(
+                          details,
+                          key: const PageStorageKey('details'),
+                        ),
                         Wrap(
                           spacing: 8,
                           children: [
