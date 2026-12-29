@@ -34,6 +34,21 @@ class CartPage extends StatelessWidget {
             icon: const Icon(Icons.refresh),
           ),
         ),
+        if(vm.attribution!=null)
+          Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+            icon:const Icon(Icons.link),
+            label:Text(vm.attribution?.guestId==null?'Usar enlace de venta':'Enlace activo · Quitar'),
+            onPressed:vm.busy?null:() async {
+              if(vm.attribution?.guestId!=null){await vm.applyLink('');return;}
+              var value='';
+              final link=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+                title:const Text('Enlace de venta'),
+                content:TextField(autofocus:true,decoration:const InputDecoration(labelText:'Pega el enlace de la tienda'),onChanged:(s)=>value=s.trim()),
+                actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancelar')),
+                  FilledButton(onPressed:(){if(value.isNotEmpty)Navigator.pop(ctx,value);},child:const Text('Aplicar'))]
+              ));
+              if(link!=null && context.mounted)await vm.applyLink(link);
+            })),
         if (vm.busy) const LinearProgressIndicator(),
         if (vm.error != null)
           Padding(

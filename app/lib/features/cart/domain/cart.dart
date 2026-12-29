@@ -43,6 +43,12 @@ enum CartFailure implements Exception {
   unavailable,
 }
 
+abstract interface class SaleAttribution {
+  String? get guestId;
+  Future<void> applyLink(String input);
+  void clearLink();
+}
+
 abstract interface class CartRepository {
   Future<Cart> fetch();
   Future<Cart> add(

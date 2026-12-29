@@ -4,6 +4,13 @@ import '../../governance/domain/governance.dart';
 import '../../admin/domain/admin.dart';
 
 enum ServicePage {
+  salesNetwork, salesLinks, referrals, referralTree, referralLinks,
+  membershipPortal, membershipBilling, membershipResults,
+  purchaseNotes,
+  dianSettings,
+  accountingRules,
+  paymentMethods,
+  vouchers,
   viewAudit,
   webSecurity,
   thirdParties,
@@ -50,8 +57,78 @@ class NativeRoute {
         uri.origin != 'https://mabsbygabs.com') {
       return const NativeRoute();
     }
+    final path = uri.path.replaceFirst(RegExp(r'/+$'), '');
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).map(key).toList();
+    if (segments.length >= 3 && segments.first == 'admin' &&
+        segments[1] == 'multinivel') {
+      final sales = segments.contains('parametrosventas');
+      for (final alias in [
+        segments.last, key(item.component.split('/').last.split('.').first), key(item.name)
+      ]) {
+        final target = switch(alias) {
+          'dashboardventa' || 'dashboardventas' || 'dashboardpipelinebcomision' => ServicePage.salesNetwork,
+          'generadorenlaceventas' || 'generadorenlaceventa' || 'generadorenlaceattribution' || 'atribucionventas' => ServicePage.salesLinks,
+          'generadorenlacereferidos' || 'generadorenlacereferido' => ServicePage.referralLinks,
+          'generadorenlace' || 'generadordeenlace' || 'generadorenlaces' => sales ? ServicePage.salesLinks : ServicePage.referralLinks,
+          'gestionreferidos' || 'dashboardreferidos' || 'dashboarddereferidos' || 'comisiones' || 'comisionesreferidos' => ServicePage.referrals,
+          'configuracionarbol' || 'configuraciondearbol' || 'arbolreferidosvouchers' || 'arbolreferidos' || 'arboldereferidos' || 'mired' => ServicePage.referralTree,
+          'portalpago' || 'portaldepago' || 'portalpagos' || 'portaldepagos' || 'pagomembresia' => ServicePage.membershipPortal,
+          'facturacion' || 'facturacionmembresia' => ServicePage.membershipBilling,
+          'resultadospagos' || 'resultadosdepagos' || 'resultadopagos' || 'resultadodepago' || 'resultadopago' || 'resultadospago' => ServicePage.membershipResults,
+          _ => null,
+        };
+        if(target != null) return NativeRoute(page:target);
+      }
+    }
+    if (path.startsWith('/admin/inventory/dian/') ||
+        path.startsWith('/admin/inventario/dian/') ||
+        path.startsWith('/admin/dian/')) {
+      final leaf = key(path.split('/').last);
+      final component = key(item.component.split('/').last.split('.').first);
+      if (component == 'notascompra' ||
+          const {
+            'notasdebidoycredito',
+            'notasdebitoycredito',
+            'notascreditoydebito',
+            'notascompra',
+            'notasdecompra',
+          }.contains(leaf)) {
+        return const NativeRoute(page: ServicePage.purchaseNotes);
+      }
+    }
+    if (path == '/admin/dian/configuracion' ||
+        path ==
+            '/admin/inventory/dian/consultar-factura-electronica/configurar-archivo-dian') {
+      return const NativeRoute(page: ServicePage.dianSettings);
+    }
     if (uri.pathSegments.firstOrNull == 'admin') {
       final slug = key(uri.pathSegments.where((s) => s.isNotEmpty).last);
+      final parts = uri.pathSegments.map(key).toList();
+      if (parts.length >= 4 &&
+          const {'inventory', 'inventario', 'inventarios'}.contains(parts[1]) &&
+          const {'contable', 'contabilidad'}.contains(parts[2])) {
+        for (final candidate in [
+          slug,
+          key(item.component.split('/').last.split('.').first),
+          key(item.name),
+        ]) {
+          final page = switch (candidate) {
+            'reglascontables' ||
+            'reglascontablesparametrizacion' => ServicePage.accountingRules,
+            'comprobantescontables' ||
+            'comprobantecontable' ||
+            'configcomprobante' ||
+            'configcomprobantecontainer' => ServicePage.vouchers,
+            'metodopago' ||
+            'metodospago' ||
+            'metododepago' ||
+            'metodosdepago' ||
+            'metodospagoparametrizacion' => ServicePage.paymentMethods,
+            _ => null,
+          };
+          if (page != null) return NativeRoute(page: page);
+        }
+      }
       if (slug == 'auditoriavistas') {
         return const NativeRoute(page: ServicePage.viewAudit);
       }
@@ -337,7 +414,7 @@ class NativeRoute {
     return switch ((root, path[1])) {
       ('Inventario', 'ventasproductos') => 'Ventas productos',
       ('Inventario', 'dian') => 'DIAN',
-      ('Inventario', 'contable') => 'Contable',
+      ('Inventario', 'contable' || 'contabilidad') => 'Contable',
       ('Inventario', 'inventariofisico' || 'administracion') =>
         'Inventario físico',
       ('Inventario', 'devolucioncompra') => 'Devolución compra',

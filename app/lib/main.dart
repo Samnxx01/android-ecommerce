@@ -29,8 +29,17 @@ import 'features/auth/domain/recovery.dart';
 import 'features/auth/data/recovery_remote.dart';
 import 'features/auth/presentation/recovery_page.dart';
 import 'features/admin/domain/office.dart';
+import 'features/purchase_notes/data/purchase_notes_remote.dart';
+import 'features/purchase_notes/domain/purchase_notes.dart';
+import 'features/purchase_notes/presentation/purchase_notes_page.dart';
+import 'features/dian/domain/dian_settings.dart';
+import 'features/dian/data/dian_settings_remote.dart';
+import 'features/dian/presentation/dian_settings_page.dart';
 import 'features/admin/domain/invoicing.dart';
 import 'features/admin/data/invoicing_remote.dart';
+import 'features/accounting/data/accounting_remote.dart';
+import 'features/accounting/domain/accounting.dart';
+import 'features/accounting/presentation/accounting_page.dart';
 import 'features/oversight/data/oversight_remote.dart';
 import 'features/oversight/domain/oversight.dart';
 import 'features/oversight/presentation/oversight_page.dart';
@@ -162,12 +171,27 @@ class MyApp extends StatelessWidget {
           c.read<BearerSession>(),
         ),
       ),
+      Provider<AccountingRepository>(
+        create: (c) => AccountingRemote(
+          c.read<GovernanceRemote>(),
+          events: c.read<SocketEvents>().inventoryChanges(),
+        ),
+      ),
       Provider<OversightRepository>(
         create: (c) =>
             OversightRemote(c.read<GovernanceRemote>(), c.read<SocketEvents>()),
       ),
       Provider<RoutesRepository>(
         create: (c) => RoutesRemote(c.read<GovernanceRemote>()),
+      ),
+      Provider<PurchaseNotesRepository>(
+        create: (c) => PurchaseNotesRemote(
+          c.read<GovernanceRemote>(),
+          events: c.read<SocketEvents>().inventoryChanges(),
+        ),
+      ),
+      Provider<DianSettingsRepository>(
+        create: (c) => DianSettingsRemote(c.read<GovernanceRemote>()),
       ),
       Provider<InvoicingRemote>(
         create: (c) => InvoicingRemote(c.read<GovernanceRemote>()),
@@ -411,6 +435,37 @@ class _SessionWorkspaceState extends State<SessionWorkspace> {
         );
       }
       final destination = NativeRoute.resolve(active);
+      if (destination.page == ServicePage.purchaseNotes) {
+        return PurchaseNotesPage(
+          key: ValueKey(uri),
+          view: uri.path,
+          back: modules,
+          validate: () => validate(context),
+        );
+      }
+      if (destination.page == ServicePage.dianSettings) {
+        return DianSettingsPage(
+          key: ValueKey(uri),
+          view: uri.path,
+          back: modules,
+          validate: () => validate(context),
+        );
+      }
+      final accounting = switch (destination.page) {
+        ServicePage.accountingRules => AccountingArea.rules,
+        ServicePage.vouchers => AccountingArea.vouchers,
+        ServicePage.paymentMethods => AccountingArea.payments,
+        _ => null,
+      };
+      if (accounting != null) {
+        return AccountingPage(
+          key: ValueKey(uri),
+          area: accounting,
+          view: uri.path,
+          validate: () => validate(context),
+          back: modules,
+        );
+      }
       if (destination.page == ServicePage.viewAudit ||
           destination.page == ServicePage.webSecurity) {
         return OversightPage(

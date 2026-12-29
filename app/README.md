@@ -2,6 +2,18 @@
 
 Aplicación Flutter para Android e iOS. La tienda pública, el carrito y la facturación se muestran en Flutter. La vista web de pago se reserva para Wompi.
 
+## Simulador de iPhone
+
+En macOS con Flutter, Xcode y un simulador de iPhone disponible, guarda la configuración pública en `app/.env`. Desde `app/` ejecuta
+
+```bash
+bash tool/ios_simulator.sh
+```
+
+El script utiliza el primer iPhone encendido o inicia uno disponible. Para elegir otro, pasa su UDID como primer argumento. Para usar un archivo distinto, define `MABS_ENV_FILE`. El destino de depuración es el simulador y no requiere configurar un equipo de firma. El nombre es MABS by Gabs y el identificador local es `com.mabsbygabs.app`.
+
+Si no hay dispositivos, instala el runtime de iOS en Xcode y crea un iPhone en Devices and Simulators. Ejecuta `flutter doctor -v` para revisar la configuración. El proyecto usa Swift Package Manager. Si Flutter solicita CocoaPods para algún plugin, instálalo en la Mac según la [guía de iOS](https://docs.flutter.dev/platform-integration/ios/setup).
+
 ## Ejecutar la app
 
 Ejecuta los comandos desde `app/`, el directorio que contiene [pubspec.yaml](pubspec.yaml). El proyecto declara Dart `^3.14.3`. Para Android se ha probado con Flutter 3.50.3, JDK 17 y Android SDK. Para iOS se necesita macOS con Xcode y un simulador o iPhone.

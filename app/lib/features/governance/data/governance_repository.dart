@@ -57,6 +57,7 @@ class GovernanceRemote {
     Map<String, dynamic>? query,
     Map<String, dynamic>? body,
     String? rule,
+    String? idempotencyKey,
   }) async {
     final options = session.options;
     options.method = method;
@@ -64,6 +65,7 @@ class GovernanceRemote {
       'x-mabs-vista': viewPath,
       'x-mabs-frontend-path': viewPath,
       'x-regla-id': ?rule,
+      'Idempotency-Key': ?idempotencyKey,
     });
     try {
       final response = await client.request<dynamic>(

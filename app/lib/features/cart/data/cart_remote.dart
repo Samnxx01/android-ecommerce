@@ -5,7 +5,30 @@ import 'package:dio/dio.dart';
 import '../../../core/network/bearer_session.dart';
 import '../domain/cart.dart';
 
-class CartRemote implements CartRepository {
+class CartRemote implements CartRepository, SaleAttribution {
+  @override
+  String? guestId;
+  @override
+  void clearLink()=>guestId=null;
+
+  @override
+  Future<void> applyLink(String input) async {
+    final uri=Uri.tryParse(input.trim());
+    final code=uri?.queryParameters['at']??'';
+    if(uri==null ||uri.scheme!='https'||uri.origin!='https://mabsbygabs.com'||uri.userInfo.isNotEmpty||
+      !const {'/public/render/home','/productos'}.contains(uri.path)||
+      !RegExp(r'^[a-zA-Z0-9_-]{1,256}$').hasMatch(code))throw CartFailure.rejected;
+    final res=await client.get<dynamic>('/api/referido/attribution/resolve/$code',options:Options(followRedirects:false));
+    final body=res.data;
+    final data=body is Map && body['ok']!=false && body['success']!=false?body['data']:null;
+    if(data is! Map || data['pipeline']=='referidos'|| data['redirectTo']=='referidos'||
+       (data['pipeline']!='venta' && data['pipelineB']!=true)||
+       (data['linkCode']!=null && data['linkCode']!=code))throw CartFailure.rejected;
+    final id=data['guestSessionId'];
+    if(id is! String ||id==sessionId|| !RegExp(r'^[a-zA-Z0-9_.:-]{1,256}$').hasMatch(id))throw CartFailure.rejected;
+    guestId=id;
+  }
+
   CartRemote(this.client, this.session) : sessionId = _newId();
   final Dio client;
   final BearerSession? session;
@@ -69,7 +92,7 @@ class CartRemote implements CartRepository {
     try {
       final options = session?.options ?? Options(followRedirects: false);
       options.method = method;
-      options.headers = {...?options.headers, 'x-session-id': sessionId};
+      options.headers = {...?options.headers, 'x-session-id': sessionId, 'x-guest-session-id': ?guestId};
       final response = await client.request<dynamic>(
         '/api/carrito$path',
         options: options,

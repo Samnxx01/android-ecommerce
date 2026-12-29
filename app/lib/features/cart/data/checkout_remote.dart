@@ -7,7 +7,8 @@ import '../domain/guest_billing.dart';
 import 'guest_billing_remote.dart';
 
 class CheckoutRemote implements CheckoutRepository {
-  CheckoutRemote(this.client, this.sessionId, this.session, this.getSiteKey);
+  CheckoutRemote(this.client, this.sessionId, this.session, this.getSiteKey,{this.attribution});
+  final SaleAttribution? attribution;
   final Dio client;
   final String sessionId;
   final BearerSession? session;
@@ -24,7 +25,7 @@ class CheckoutRemote implements CheckoutRepository {
   }) async {
     if (id.isEmpty || id == '.' || id == '..') throw CartFailure.rejected;
     final options = session?.options ?? Options(followRedirects: false);
-    options.headers = {...?options.headers, 'x-session-id': sessionId};
+    options.headers = {...?options.headers, 'x-session-id': sessionId,'x-guest-session-id': ?attribution?.guestId};
     options.method = data == null ? 'GET' : 'POST';
     try {
       final response = await client.request<dynamic>(

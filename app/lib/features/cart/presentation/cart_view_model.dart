@@ -12,12 +12,21 @@ class CartViewModel extends ChangeNotifier {
   String? error;
   bool _disposed = false;
 
+  SaleAttribution? get attribution=>repository is SaleAttribution?repository as SaleAttribution:null;
+  Future<bool> applyLink(String input)=>_run(()async{
+    final target=attribution;
+    if(target==null)throw CartFailure.rejected;
+    if(input.isEmpty){target.clearLink();}else{await target.applyLink(input);}
+    return repository.fetch();
+  });
+
   Future<bool> refresh() => _run(repository.fetch);
 
   // Checkout can close or replace the cart. Resolve it again via
   // x-session-id instead of mutating an old cart ID.
   void leaveForCheckout() {
     if (busy || error != null) return;
+    attribution?.clearLink();
     cart = null;
     notifyListeners();
   }
